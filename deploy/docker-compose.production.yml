@@ -1,0 +1,6 @@
+# Copied to the server by .github/workflows/deploy-production.yml. Settings come from .env next to this file.
+services:
+  web:
+    image: ghcr.io/alif-else/idea-bits:production
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-3001}:80"]

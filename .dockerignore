@@ -1,0 +1,6 @@
+.git
+.github
+.env*
+docker-compose*
+backups
+*.md
