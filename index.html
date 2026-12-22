@@ -1,26 +1,45 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-active-hero="bloom">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bloom slowly, hero preview</title>
+<title>idea-bits — Hero Showcase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Gaegu:wght@300;400&family=Inter:wght@400;500;600&family=Shadows+Into+Light+Two&display=swap">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="heroes/bloom/style.css">
+<link rel="stylesheet" href="heroes/rose/style.css">
 </head>
 <body>
-<section class="hero">
-  <canvas id="garden" aria-hidden="true"></canvas>
-  <div class="copy">
-    <p class="eyebrow">Living walls, grown slowly</p>
-    <h1>Bloom slowly, then all at once.</h1>
-    <p class="sub">Plant once and watch the wall fill in, one vine and one bloom at a time.</p>
-    <div class="actions">
-      <a class="btn primary" href="#">Start planting</a>
-      <a class="btn ghost" href="#">See the colors</a>
-    </div>
-  </div>
-</section>
-<script src="js/main.js"></script>
+<main id="hero-stage" class="hero-stage" aria-label="Active hero"></main>
+
+<div class="hero-info">
+  <button type="button" class="hero-info__btn" aria-label="Hero info" aria-expanded="false" aria-controls="hero-info-panel">
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="4.6" r="1" fill="currentColor"/>
+      <path d="M8 7.3v4.4" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <div id="hero-info-panel" class="hero-info__panel" role="status" aria-live="polite" hidden></div>
+</div>
+
+<nav class="hero-switcher" aria-label="Hero navigation">
+  <button type="button" class="hero-switcher__btn" data-hero-nav="prev" aria-label="Previous hero">
+    <svg viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M7.5 2L3.5 6l4 4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+  <span class="hero-switcher__label" aria-live="polite" aria-atomic="true">Bloom</span>
+  <button type="button" class="hero-switcher__btn" data-hero-nav="next" aria-label="Next hero">
+    <svg viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+</nav>
+
+<script src="js/shell.js"></script>
+<script src="heroes/bloom/hero.js"></script>
+<script src="heroes/rose/hero.js"></script>
 </body>
 </html>
