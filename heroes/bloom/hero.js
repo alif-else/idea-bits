@@ -4,13 +4,8 @@
       <section class="hero-bloom">
         <canvas class="hero-bloom__canvas" aria-hidden="true"></canvas>
         <div class="hero-bloom__copy">
-          <p class="hero-bloom__eyebrow">Living walls, grown slowly</p>
-          <h1>Bloom slowly, then all at once.</h1>
-          <p class="hero-bloom__sub">Plant once and watch the wall fill in, one vine and one bloom at a time.</p>
-          <div class="hero-bloom__actions">
-            <a class="hero-bloom__btn hero-bloom__btn--primary" href="#">Start planting</a>
-            <a class="hero-bloom__btn hero-bloom__btn--ghost" href="#">See the colors</a>
-          </div>
+          <h1>Take your time. And when you bloom, bloom into a beautiful flower,</h1>
+          <p class="hero-bloom__sub">for yourself and for the people who cared.</p>
         </div>
       </section>
     `;

@@ -2,10 +2,6 @@
   --bg: #f5ecdc;
   --ink: #1d2b1f;
   --muted: #3b4a3c;
-  --eyebrow: #b3145c;
-  --btn: #d41f72;
-  --btn-ink: #fff;
-  --glow: rgba(212, 31, 114, 0.7);
 
   position: relative;
   height: 100%;
@@ -26,9 +22,6 @@
     --bg: #17201b;
     --ink: #f4efe4;
     --muted: #c3cdbf;
-    --eyebrow: #ff8fc0;
-    --btn: #e0287a;
-    --glow: rgba(224, 40, 122, 0.55);
   }
 }
 
@@ -36,9 +29,6 @@
   --bg: #17201b;
   --ink: #f4efe4;
   --muted: #c3cdbf;
-  --eyebrow: #ff8fc0;
-  --btn: #e0287a;
-  --glow: rgba(224, 40, 122, 0.55);
 }
 
 .hero-bloom__canvas {
@@ -52,7 +42,7 @@
 .hero-bloom__copy {
   position: relative;
   z-index: 1;
-  max-width: min(36rem, 88vw);
+  max-width: min(34rem, 88vw);
   padding: 1.5rem;
   text-align: center;
   animation: bloomFadeIn 2.4s ease 0.9s both;
@@ -63,64 +53,25 @@
   to { opacity: 1; }
 }
 
-.hero-bloom__eyebrow {
-  margin: 0 0 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--eyebrow);
-}
-
 .hero-bloom h1 {
   margin: 0;
   font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-weight: 600;
-  font-size: clamp(2.3rem, 6.2vw, 4.4rem);
-  line-height: 1.02;
+  font-size: clamp(1.8rem, 4.8vw, 3.2rem);
+  line-height: 1.1;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
 .hero-bloom__sub {
-  margin: 1.2rem auto 0;
-  max-width: 26rem;
-  font-size: clamp(1rem, 2.2vw, 1.12rem);
-  line-height: 1.55;
+  margin: 1.1rem 0 0;
+  font-family: "Cormorant Garamond", Garamond, Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  line-height: 1.5;
   color: var(--muted);
   text-wrap: pretty;
-}
-
-.hero-bloom__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  justify-content: center;
-  margin-top: 2rem;
-}
-
-.hero-bloom__btn {
-  display: inline-block;
-  padding: 0.9rem 1.5rem;
-  border-radius: 999px;
-  font: 600 0.98rem/1 Inter, system-ui, sans-serif;
-  text-decoration: none;
-  transition: transform 0.2s ease;
-}
-
-.hero-bloom__btn:hover {
-  transform: translateY(-1px);
-}
-
-.hero-bloom__btn--primary {
-  background: var(--btn);
-  color: var(--btn-ink);
-  box-shadow: 0 10px 24px -10px var(--glow);
-}
-
-.hero-bloom__btn--ghost {
-  color: var(--ink);
-  border: 1.5px solid var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
