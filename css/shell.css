@@ -1,7 +1,8 @@
 :root {
   --shell-bg: #f5ecdc;
-  --nav-bg: rgba(245, 236, 220, 0.78);
-  --nav-border: rgba(29, 43, 31, 0.28);
+  --nav-bg: rgba(250, 244, 232, 0.52);
+  --nav-border: rgba(29, 43, 31, 0.18);
+  --nav-sheen: rgba(255, 255, 255, 0.6);
   --nav-divider: rgba(29, 43, 31, 0.2);
   --nav-ink: #1d2b1f;
   --nav-hover: rgba(29, 43, 31, 0.08);
@@ -14,8 +15,9 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --shell-bg: #17201b;
-    --nav-bg: rgba(23, 32, 27, 0.76);
-    --nav-border: rgba(244, 239, 228, 0.24);
+    --nav-bg: rgba(23, 32, 27, 0.5);
+    --nav-border: rgba(244, 239, 228, 0.16);
+    --nav-sheen: rgba(244, 239, 228, 0.12);
     --nav-divider: rgba(244, 239, 228, 0.18);
     --nav-ink: #f4efe4;
     --nav-hover: rgba(244, 239, 228, 0.1);
@@ -26,8 +28,9 @@
 
 :root[data-theme="dark"] {
   --shell-bg: #17201b;
-  --nav-bg: rgba(23, 32, 27, 0.76);
-  --nav-border: rgba(244, 239, 228, 0.24);
+  --nav-bg: rgba(23, 32, 27, 0.5);
+  --nav-border: rgba(244, 239, 228, 0.16);
+  --nav-sheen: rgba(244, 239, 228, 0.12);
   --nav-divider: rgba(244, 239, 228, 0.18);
   --nav-ink: #f4efe4;
   --nav-hover: rgba(244, 239, 228, 0.1);
@@ -37,8 +40,9 @@
 
 :root[data-active-hero="rose"] {
   --shell-bg: #140d19;
-  --nav-bg: rgba(24, 16, 29, 0.62);
-  --nav-border: rgba(234, 222, 200, 0.24);
+  --nav-bg: rgba(24, 16, 29, 0.42);
+  --nav-border: rgba(234, 222, 200, 0.16);
+  --nav-sheen: rgba(238, 228, 208, 0.12);
   --nav-divider: rgba(234, 222, 200, 0.18);
   --nav-ink: rgba(238, 228, 208, 0.88);
   --nav-hover: rgba(238, 228, 208, 0.08);
@@ -82,6 +86,18 @@ body {
   transition: opacity 0.22s ease;
 }
 
+/* Frosted glass shared by the floating controls: soft blur, a lit top edge */
+.hero-info__btn,
+.hero-info__panel,
+.hero-switcher {
+  border: 1px solid var(--nav-border);
+  background: var(--nav-bg);
+  color: var(--nav-ink);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--nav-sheen), var(--nav-shadow);
+}
+
 /* Top-left info circle button and credit popover */
 .hero-info {
   position: fixed;
@@ -95,17 +111,11 @@ body {
 
 .hero-info__btn {
   appearance: none;
-  border: 1px solid var(--nav-border);
   border-radius: 999px;
   margin: 0;
   padding: 0;
-  width: 2rem;
-  height: 2rem;
-  background: var(--nav-bg);
-  color: var(--nav-ink);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: var(--nav-shadow);
+  width: 2.25rem;
+  height: 2.25rem;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -123,7 +133,7 @@ body {
 }
 
 .hero-info__btn:hover {
-  background: var(--nav-hover);
+  background-image: linear-gradient(var(--nav-hover), var(--nav-hover));
 }
 
 .hero-info__btn:hover svg,
@@ -141,24 +151,20 @@ body {
 }
 
 .hero-info__panel {
-  padding: 0.42rem 0.78rem;
-  border: 1px solid var(--nav-border);
-  border-radius: 3px;
-  background: var(--nav-bg);
-  color: var(--nav-ink);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: var(--nav-shadow);
+  padding: 0.5rem 0.9rem;
+  border-radius: 10px;
   font-size: 0.74rem;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
-  animation: heroInfoIn 0.18s ease both;
+  animation: heroInfoIn 0.18s ease;
+  transition: opacity 0.3s ease, display 0.3s allow-discrete;
 }
 
 .hero-info__panel[hidden] {
   display: none;
+  opacity: 0;
 }
 
 @keyframes heroInfoIn {
@@ -181,14 +187,8 @@ body {
   display: inline-grid;
   grid-template-columns: 2.35rem minmax(8.5rem, auto) 2.35rem;
   align-items: stretch;
-  height: 2.25rem;
-  border: 1px solid var(--nav-border);
-  border-radius: 3px;
-  background: var(--nav-bg);
-  color: var(--nav-ink);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: var(--nav-shadow);
+  height: 2.5rem;
+  border-radius: 10px;
   user-select: none;
 }
 
@@ -219,6 +219,14 @@ body {
 
 .hero-switcher__btn:hover {
   background: var(--nav-hover);
+}
+
+.hero-switcher__btn[data-hero-nav="prev"] {
+  border-radius: 9px 0 0 9px;
+}
+
+.hero-switcher__btn[data-hero-nav="next"] {
+  border-radius: 0 9px 9px 0;
 }
 
 .hero-switcher__btn[data-hero-nav="prev"]:hover svg {
@@ -262,7 +270,7 @@ body {
 @media (max-width: 520px) {
   .hero-switcher {
     grid-template-columns: 2.2rem minmax(7rem, auto) 2.2rem;
-    height: 2.15rem;
+    height: 2.35rem;
   }
 
   .hero-switcher__label {

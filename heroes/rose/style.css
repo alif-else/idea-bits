@@ -1,12 +1,9 @@
 .hero-rose {
-  --rose-wall: #180f1e;
-  --rose-ink: #eee3ce;
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--rose-wall);
-  color: var(--rose-ink);
+  background: #0f0a12;
 }
 
 .hero-rose__canvas {
@@ -17,139 +14,29 @@
   display: block;
 }
 
-/* Hand-lettered poetic quote styled after 4.09.19 PM(2).jpeg */
+/* The words are painted on the wall; this copy is for screen readers. */
 .hero-rose__quote {
   position: absolute;
-  z-index: 2;
-  top: clamp(3.1rem, 9.8vh, 6.2rem);
-  right: clamp(2rem, 6.5vw, 6rem);
-  margin: 0;
-  max-width: min(36rem, 48vw);
-  font-family: "Gaegu", "Shadows Into Light Two", "Segoe Print", "Bradley Hand", "Chalkboard SE", cursive;
-  font-weight: 300;
-  font-style: normal;
-  font-size: clamp(1.22rem, 2.25vw, 2.02rem);
-  line-height: 1.5;
-  letter-spacing: 0.085em;
-  text-transform: uppercase;
-  color: rgba(239, 229, 210, 0.88);
-  text-shadow:
-    0 1px 18px rgba(10, 6, 14, 0.72),
-    0 0 36px rgba(235, 198, 145, 0.08);
-  pointer-events: auto;
-  animation: roseInkIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
-}
-
-.hero-rose__quote p {
-  margin: 0;
-}
-
-/* Tiny human hand-lettered baseline & tilt imperfections */
-.hero-rose__line {
-  display: block;
-  transform-origin: left center;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.hero-rose__line:nth-child(1) {
-  transform: translateX(0.18em) rotate(-0.42deg);
+/* No WebGL2, or the context was lost: show a finished frame instead, cropped away from the words and the rose. */
+.hero-rose.is-still {
+  background: #0f0a12 url('still-wide.jpg') 75% 12% / cover no-repeat;
 }
 
-.hero-rose__line:nth-child(2) {
-  transform: translateX(-0.08em) rotate(0.25deg);
+.hero-rose.is-still .hero-rose__canvas {
+  display: none;
 }
 
-.hero-rose__line:nth-child(3) {
-  transform: translateX(0.26em) rotate(-0.2deg);
-}
-
-.hero-rose__line:nth-child(4) {
-  transform: translateX(-0.1em) rotate(0.32deg);
-}
-
-.hero-rose__line:nth-child(5) {
-  transform: translateX(0.45em) rotate(-0.34deg);
-  margin-top: 0.08em;
-}
-
-.hero-rose__drift {
-  display: inline-block;
-  transform: translateY(-0.04em) rotate(-0.6deg);
-}
-
-.hero-rose__drift--down {
-  transform: translateY(0.05em) rotate(0.5deg);
-}
-
-.hero-rose__quote::before,
-.hero-rose__quote::after {
-  content: "";
-}
-
-/* Subtle candlelight warmth breathing across the parchment ink */
-.hero-rose__quote-glow {
-  animation: roseCandleBreath 6.4s ease-in-out infinite;
-}
-
-@keyframes roseInkIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes roseCandleBreath {
-  0%, 100% {
-    color: rgba(239, 229, 210, 0.85);
-    text-shadow:
-      0 1px 18px rgba(10, 6, 14, 0.72),
-      0 0 28px rgba(255, 190, 115, 0.05);
-  }
-  38% {
-    color: rgba(244, 232, 206, 0.93);
-    text-shadow:
-      0 1px 18px rgba(10, 6, 14, 0.72),
-      0 0 36px rgba(255, 182, 98, 0.14);
-  }
-  67% {
-    color: rgba(234, 225, 211, 0.82);
-    text-shadow:
-      0 1px 18px rgba(10, 6, 14, 0.72),
-      0 0 22px rgba(210, 205, 198, 0.04);
-  }
-}
-
-/* Narrow / portrait viewports */
-@media (max-width: 760px) {
-  .hero-rose__quote {
-    top: clamp(37.5vh, 39.5vh, 43vh);
-    left: clamp(1.25rem, 6vw, 2.4rem);
-    right: clamp(1.25rem, 6vw, 2.4rem);
-    max-width: none;
-    font-size: clamp(1.02rem, 4.15vw, 1.48rem);
-    line-height: 1.48;
-  }
-
-  .hero-rose__line {
-    white-space: normal;
-  }
-}
-
-@media (max-height: 600px) and (min-width: 640px) {
-  .hero-rose__quote {
-    top: clamp(1.6rem, 7vh, 3rem);
-    font-size: clamp(1.05rem, 2.2vw, 1.45rem);
-    line-height: 1.38;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-rose__quote,
-  .hero-rose__quote-glow {
-    animation: none;
+@media (max-aspect-ratio: 1 / 1) {
+  .hero-rose.is-still {
+    background-image: url('still-tall.jpg');
+    background-position: 50% 65%;
   }
 }

@@ -1,2181 +1,825 @@
 (() => {
+  /* The Rose is a painting, not a model. art.js holds its hand-cut layers. This file stirs them with one shared
+     wind, lights them with a candle that is never drawn, and lets the petals fall. */
+  const HERE = new URL('.', document.currentScript.src).href;
+  const QUOTE = '“It is the time you have wasted for your rose that makes your rose so important.”';
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  const noise = (t, k) => {
+    const i = Math.floor(t), f = t - i, u = f * f * f * (f * (f * 6 - 15) + 10);
+    return mix(hash(i + k * 57.31), hash(i + 1 + k * 57.31), u);
+  };
+
+  /* ---------------- The painting ---------------- */
+
+  /* Where every layer sits, in painting units: x, y, width, height. */
+  const RECT = {
+    wall: [0, 0, 3300, 1240],
+    sky: [134, 0, 448, 700],
+    window: [0, 0, 860, 1180],
+    curtain: [468, 0, 644, 1166],
+    wood: [0, 1149, 1086, 387],
+    desk: [260, 1020, 1120, 516],
+    shadow: [1540, 1190, 504, 146],
+    glass: [1984, 724, 380, 766],
+    rest: [1796, 1258, 444, 172],
+    rose: [1645, 305, 768, 640],
+    loose: [1806, 652, 106, 130]
+  };
+  const MOUTH = [2168, 750];    // the stem bends from the mouth of the flask
+  const NECK = [2006, 596];     // and the bloom nods on its neck
+  const TABLE = 1151;           // back edge of the table
+
+  /* Composes the same layers for the shape of the screen. Groups are [x, y, scale] from painting to scene units. */
+  const compose = (aspect) => {
+    if (aspect >= 1.12) {
+      const h = aspect > 2.15 ? Math.max(1260, 3300 / aspect) : 1536;
+      const w = h * aspect;
+      const x = clamp((2720 - w) * 0.3, 0, 118), y = (1536 - h) * 0.4;
+      const shift = clamp(x + w * 0.875 - 2340, -560, 260);
+      return {
+        view: [x, y, w, h],
+        table: TABLE,
+        candle: [x + w * 1.1, TABLE - 190],
+        reach: [mix(1500, 1750, smooth(1.3, 2.2, aspect)), 1050],
+        moon: [336, 198, 45.5],
+        wall: [0, 0, 1],
+        window: [0, 0, 1],
+        wood: [0, 0, 1],
+        desk: [0, 0, 1],
+        rose: [shift, 0, 1],
+        words: [
+          { lines: 6, lead: 2.35, box: [1010, y + 100, 1668 + shift, y + 712], weight: 1.6 },
+          { lines: 3, lead: 2.1, box: [880, y + 62, x + w - 90, 336], weight: 1 }
+        ]
+      };
+    }
+    const roomy = smooth(0.52, 0.72, aspect);
+    const h = mix(2200, 1960, roomy), w = h * aspect, table = h - 405;
+    const s = 0.98, win = mix(0.68, 0.8, roomy), axis = w * mix(0.7, 0.66, roomy);
+    const top = table - 766 * s;
+    return {
+      view: [0, 0, w, h],
+      table,
+      candle: [w * 1.16, table - 190],
+      reach: [mix(900, 1300, roomy), 1050],
+      moon: [396, 408, 58],
+      wall: [-900, -30, 1.5],
+      window: [-100 * win, -170 * win, win],
+      wood: [0, table - TABLE * 1.1, 1.1],
+      desk: [axis - 330 - 1318 * 0.8, table - TABLE * 0.8, 0.8],
+      rose: [axis - 2176 * s, table - TABLE * s, s],
+      words: [
+        { lines: 4, lead: 2.2, box: [w * 0.07, 981 * win + 36, w * 0.93, top - 34], weight: 1 },
+        { lines: 6, lead: 2.35, box: [900 * win + 50, 96, w - 66, top - 44], weight: 1 }
+      ]
+    };
+  };
+
+  /* ---------------- Lettering ---------------- */
+
+  /* Single pen strokes per letter: [width, stroke, stroke, …], each stroke x,y pairs in cap heights, y up. */
+  const GLYPHS = {
+    I: [0.13, [0.06, 0.74, 0.065, 0.36, 0.06, 0]],
+    T: [0.72, [0, 1.17, 0.36, 1.16, 0.72, 1.1], [0.37, 1.15, 0.36, 0.55, 0.385, -0.04]],
+    S: [0.66, [0.49, 0.86, 0.4, 0.92, 0.13, 0.85, 0.03, 0.7, 0.15, 0.55, 0.48, 0.42, 0.66, 0.27, 0.6, 0.11, 0.35, 0.02, 0.03, 0.07]],
+    H: [0.79, [0.19, 1.03, 0.15, 0.48, 0.08, -0.11], [0.58, 0.97, 0.58, 0.42, 0.58, -0.06], [0, 0.48, 0.42, 0.53, 0.79, 0.535]],
+    E: [1, [0.1, 0.97, 0.11, 0.5, 0.14, 0.02], [0, 0.95, 0.33, 0.99, 0.66, 1], [0.14, 0.51, 0.4, 0.525, 0.66, 0.535], [0.08, 0.05, 0.5, 0.07, 1, 0.14]],
+    M: [0.97, [0.135, 1.05, 0.08, 0.52, 0, -0.02], [0.135, 1.03, 0.33, 0.68, 0.5, 0.47, 0.56, 0.44], [0.49, 0.47, 0.66, 0.8, 0.82, 1.02], [0.8, 1, 0.89, 0.45, 0.97, -0.14]],
+    Y: [0.69, [0.01, 0.95, 0.2, 0.65, 0.4, 0.42], [0.69, 0.98, 0.53, 0.63, 0.4, 0.35, 0.325, 0]],
+    O: [0.84, [0.7, 0.78, 0.6, 0.85, 0.42, 0.8, 0.2, 0.66, 0.05, 0.44, 0.02, 0.22, 0.12, 0.04, 0.33, -0.03, 0.58, 0.05, 0.77, 0.28, 0.84, 0.53, 0.77, 0.72, 0.6, 0.81, 0.52, 0.74]],
+    U: [0.74, [0.04, 0.9, 0.01, 0.42, 0.12, 0.08, 0.3, -0.03, 0.5, 0.05, 0.68, 0.33, 0.73, 0.58, 0.68, 0.83, 0.52, 0.97]],
+    A: [0.83, [0.42, 0.99, 0.225, 0.55, 0.01, 0], [0.41, 0.99, 0.61, 0.29, 0.825, -0.26], [0.2, 0.29, 0.48, 0.28, 0.72, 0.28]],
+    V: [0.86, [0.02, 1, 0.25, 0.45, 0.475, -0.03], [0.86, 1.03, 0.67, 0.5, 0.475, -0.04]],
+    W: [1.14, [0.02, 0.84, 0.15, 0.42, 0.28, -0.06], [0.28, -0.06, 0.39, 0.19, 0.5, 0.35], [0.5, 0.35, 0.62, 0.16, 0.73, 0], [0.73, 0, 0.92, 0.48, 1.135, 1]],
+    D: [0.86, [0.17, 1.04, 0.16, 0.5, 0.18, -0.02], [0, 0.93, 0.24, 1, 0.55, 0.93, 0.8, 0.7, 0.84, 0.42, 0.68, 0.16, 0.42, 0.02, 0.1, 0.01]],
+    F: [0.95, [0.03, 0.94, 0.1, 0.48, 0.14, -0.02], [0.01, 0.935, 0.45, 0.97, 0.95, 0.95], [0.1, 0.5, 0.39, 0.52, 0.72, 0.55]],
+    R: [0.88, [0.22, 0.97, 0.25, 0.45, 0.27, -0.03], [0, 0.8, 0.22, 0.89, 0.52, 0.9, 0.8, 0.8, 0.88, 0.7, 0.8, 0.55, 0.52, 0.4, 0.12, 0.29], [0.36, 0.34, 0.62, 0.13, 0.88, -0.01]],
+    K: [0.8, [0.07, 1, 0.06, 0.5, 0.09, -0.04], [0.7, 0.93, 0.42, 0.66, 0.12, 0.44], [0.26, 0.54, 0.5, 0.24, 0.8, -0.1]],
+    P: [0.97, [0.21, 1.09, 0.2, 0.55, 0.195, -0.03], [0, 0.99, 0.2, 1.06, 0.45, 1.09, 0.75, 1.05, 0.94, 0.92, 0.97, 0.78, 0.85, 0.64, 0.6, 0.54, 0.27, 0.47]],
+    N: [0.82, [0.045, 0.95, 0.045, 0.42, 0.065, -0.04], [0.09, 0.87, 0.4, 0.42, 0.71, 0.03], [0.82, 1.03, 0.77, 0.48, 0.72, -0.03]],
+    '“': [0.3, [0.11, 1.2, 0.02, 1.07, 0.04, 0.95], [0.31, 1.22, 0.22, 1.09, 0.24, 0.97]],
+    '”': [0.3, [0.07, 1.2, 0.1, 1.07, 0, 0.94], [0.27, 1.22, 0.3, 1.09, 0.2, 0.96]],
+    '.': [0.1, [0.02, 0.03, 0.08, -0.02]]
+  };
+  const VERSES = {
+    6: ['“IT IS THE TIME', 'YOU HAVE WASTED', 'FOR YOUR ROSE', 'THAT MAKES', 'YOUR ROSE', 'SO IMPORTANT.”'],
+    4: ['“IT IS THE TIME', 'YOU HAVE WASTED FOR', 'YOUR ROSE THAT MAKES', 'YOUR ROSE SO IMPORTANT.”'],
+    3: ['“IT IS THE TIME YOU HAVE WASTED', 'FOR YOUR ROSE THAT MAKES', 'YOUR ROSE SO IMPORTANT.”']
+  };
+  const GAP = 0.165, SPACE = 0.66;
+  const measure = (line) => {
+    let w = -GAP;
+    for (const c of line) w += c === ' ' ? SPACE : GLYPHS[c][0] + GAP;
+    return w;
+  };
+
+  /* Picks the verse that can be written largest, then lays its strokes out in scene units with the moment each is penned. */
+  const writeOut = (options) => {
+    const fitted = options.map((o) => {
+      const [x0, y0, x1, y1] = o.box, verse = VERSES[o.lines];
+      const cap = Math.min((x1 - x0) / Math.max(...verse.map(measure)), (y1 - y0) / (1.2 + (o.lines - 1) * o.lead), 46);
+      return { ...o, verse, cap };
+    }).sort((a, b) => b.cap * b.weight - a.cap * a.weight)[0];
+    const { verse, cap, lead, box: [x0, y0, x1, y1] } = fitted;
+    const tall = (1.2 + (verse.length - 1) * lead) * cap;
+    const strokes = [];
+    let clock = 0, n = 0;
+    verse.forEach((line, row) => {
+      let x = (x0 + x1 - measure(line) * cap) / 2 + (hash(row + 5) - 0.5) * cap * 0.9;
+      const base = (y0 + y1 - tall) / 2 + (1.2 + row * lead) * cap;
+      for (const c of line) {
+        if (c === ' ') { x += SPACE * cap; clock += 0.5; continue; }
+        const [width, ...pens] = GLYPHS[c];
+        const tilt = (hash(++n) - 0.5) * 0.06, size = 1 + (hash(n + 40) - 0.5) * 0.07, drop = (hash(n + 80) - 0.5) * 0.07;
+        for (const pen of pens) {
+          const pts = [];
+          for (let i = 0; i < pen.length; i += 2) {
+            const px = pen[i] * size, py = pen[i + 1] * size;
+            pts.push([x + (px - py * tilt) * cap, base - (py + px * tilt + drop) * cap]);
+          }
+          const line2 = curve(pts);
+          let length = 0;
+          for (let i = 1; i < line2.length; i++) length += Math.hypot(line2[i][0] - line2[i - 1][0], line2[i][1] - line2[i - 1][1]) / cap;
+          strokes.push({ pts: line2, from: clock, to: clock += 0.12 + length });
+          clock += 0.16;
+        }
+        x += (width + GAP) * cap;
+      }
+      clock += 1.1;
+    });
+    strokes.forEach((s) => { s.from /= clock; s.to /= clock; });
+    const pad = cap * 0.7;
+    return { strokes, cap, seconds: clock * 0.041, rect: [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2] };
+  };
+  const curve = (p) => {
+    if (p.length < 3) return p;
+    const out = [p[0]], at = (i) => p[clamp(i, 0, p.length - 1)];
+    for (let i = 0; i < p.length - 1; i++) {
+      const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      for (let k = 1; k <= 8; k++) {
+        const t = k / 8, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
+      }
+    }
+    return out;
+  };
+
+  /* Inks the strokes once. Red carries the moment the pen passes, so the shader can write them without redrawing. */
+  const inkCanvas = (words, scale) => {
+    const [x, y, w, h] = words.rect;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(w * scale);
+    c.height = Math.ceil(h * scale);
+    const g = c.getContext('2d');
+    g.scale(scale, scale);
+    g.translate(-x, -y);
+    g.lineCap = 'round';
+    g.globalCompositeOperation = 'destination-over';
+    words.strokes.forEach(({ pts, from, to }, s) => {
+      for (let i = 1; i < pts.length; i++) {
+        const t = (i - 0.5) / (pts.length - 1);
+        g.strokeStyle = `rgb(${Math.round(mix(from, to, t) * 250)} 255 255)`;
+        g.lineWidth = words.cap * (0.098 + 0.022 * Math.sin(t * 3.1) + 0.02 * (noise(t * 5, s) - 0.5));
+        g.beginPath();
+        g.moveTo(...pts[i - 1]);
+        g.lineTo(...pts[i]);
+        g.stroke();
+      }
+    });
+    return c;
+  };
+
+  /* ---------------- Air ---------------- */
+
+  /* A gust about three times a minute, the first while the last words are being written. In between the air barely moves. */
+  const gustAt = (i) => 8.5 + i * 20 + (hash(i + 3) - 0.5) * 7;
+  const gusts = (t) => {
+    const near = Math.round((t - 8.5) / 20);
+    let g = 0;
+    for (let i = Math.max(0, near - 1); i <= near + 1; i++) {
+      const s = t - gustAt(i);
+      g = Math.max(g, (0.6 + 0.4 * hash(i + 60)) * smooth(-2.6, 0.5, s) * (1 - smooth(0.5, 7.5, s)));
+    }
+    return g;
+  };
+  /* 0 is still, 1 the hardest gust. Everything in the room feels the same breath, each thing a little later. */
+  const wind = (t) => clamp(0.1 + 0.26 * noise(t * 0.1, 1) + 0.12 * noise(t * 0.31, 2) + 0.52 * gusts(t));
+  const CALM_AIR = 0.32;
+  const DEG = Math.PI / 180;
+
+  const airAt = (t) => {
+    const stem = wind(t - 1.1), flame = wind(t - 1.6), gust = smooth(0.5, 0.92, flame);
+    return {
+      curtain: wind(t),
+      pages: smooth(0.42, 0.95, wind(t - 0.5)) * (0.75 + 0.25 * Math.sin(t * 6.1)),
+      lean: ((stem - CALM_AIR) * 3 + Math.sin(t * 1.27 + 0.6) * (0.16 + 0.55 * stem) + Math.sin(t * 2.63) * 0.12 * stem) * DEG,
+      nod: ((stem - CALM_AIR) * 1.9 + Math.sin(t * 1.27 - 0.5) * (0.2 + 0.6 * stem)) * DEG,
+      flame: 1 - 0.36 * gust - 0.17 * (noise(t * 0.45, 5) - 0.4) - 0.05 * (noise(t * 5.3, 6) - 0.5) - 0.035 * (noise(t * 11.7, 7) - 0.5),
+      flameX: (flame - CALM_AIR) * 280 + (noise(t * 0.5, 8) - 0.5) * 150,
+      flameY: gust * 80 + (noise(t * 0.6, 9) - 0.5) * 90
+    };
+  };
+
+  const turn = ([x, y], [cx, cy], a) => {
+    const s = Math.sin(a), c = Math.cos(a);
+    return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+  };
+  /* Same bend as sway() in the shader, so loose petals ride with the bloom. */
+  const sway = (p, air) => {
+    const up = smooth(0, 1, Math.hypot(p[0] - MOUTH[0], p[1] - MOUTH[1]) / 430);
+    return turn(turn(p, NECK, air.nod * smooth(2030, 1960, p[0])), MOUTH, air.lean * up);
+  };
+
+  /* ---------------- Petals ---------------- */
+
+  /* Rim of the bloom where petals hang half hidden before they let go: x, y, angle. */
+  const RIM = [[1874, 676, 3.0], [1792, 652, 3.5], [1948, 668, 2.75], [1764, 590, 3.9], [1908, 690, 3.2]];
+  const FACES = [7, 5, 0, 3, 6, 2, 4];
+  const CLING = 9, LIE = 84, WITHER = 10;
+
+  const makePetals = ([left, right, bottom]) => {
+    const all = [];
+    const add = () => {
+      const i = all.length, r = (k) => hash(i * 9.7 + k * 3.31 + 2);
+      const rim = RIM[(i + 4) % RIM.length];
+      const start = i ? [rim[0] + (r(1) - 0.5) * 16, rim[1] + (r(2) - 0.5) * 10] : [1859, 717];
+      let land = null, room = -1;
+      for (let k = 0; k < 14; k++) {
+        const x = mix(left, right, hash(i * 5.3 + k * 1.7)), y = mix(1348, bottom, hash(i * 2.9 + k * 4.1));
+        if (Math.abs(x - start[0]) > 420) continue;
+        const spare = Math.min(150, ...all.slice(-6).map((p) => Math.hypot(p.land[0] - x, (p.land[1] - y) * 1.6)), Math.hypot(x - 1930, (y - 1322) * 1.6), Math.hypot(x - 2128, (y - 1370) * 1.6));
+        if (spare > room) { room = spare; land = [x, y]; }
+      }
+      all.push({
+        face: i ? FACES[i % FACES.length] : -1,
+        start,
+        land: land || [start[0] - 60, 1420],
+        angle: i ? rim[2] : 0,
+        size: i ? mix(0.56, 0.72, r(3)) : 1,
+        leave: gustAt(i) + 1.1 + r(4) * 0.9,                  // each gust takes one
+        fall: mix(7.6, 9.8, r(5)),
+        swing: mix(58, 104, r(6)) * (r(7) < 0.5 ? -1 : 1),
+        beat: mix(1.7, 2.25, r(8)),
+        spin: (r(9) - 0.5) * 3.4,
+        flat: mix(0.98, 1.14, r(10)) * (r(11) < 0.5 ? -1 : 1),
+        curl: mix(0.18, 0.42, r(12))
+      });
+    };
+    return (t) => {
+      while (!all.length || all[all.length - 1].leave < t + CLING) add();
+      return all.filter((p) => t > p.leave - CLING && t < p.leave + p.fall + LIE + WITHER);
+    };
+  };
+
+  /* Where a petal is at time t: hanging, falling in slowing swings, or lying on the table. */
+  const posePetal = (p, t, air) => {
+    const s = t - p.leave;
+    const shake = smooth(-5, 0, s) * (0.5 + wind(t - 1)) * Math.sin(t * 5.2) * 0.075 + smooth(-2.5, 0, s) * 0.16;
+    const slip = p.face < 0 ? 0 : smooth(-CLING, 0, s);
+    const hang = [p.start[0], p.start[1] + slip * 34];
+    if (s <= 0) return { at: sway(hang, air), turn: p.angle + air.lean + air.nod + shake, pitch: 0, roll: 0, curl: 0.1, near: 1, height: 1e4, alpha: 1, behind: true };
+    const from = sway(hang, airAt(p.leave));
+    const drop = p.land[1] - from[1];
+    const lag = 0.9, run = (x) => x - lag * (1 - Math.exp(-x / lag));
+    const left = 1 - run(s) / run(p.fall);
+    const height = drop * Math.log1p(Math.exp(left * 34)) / 34;                 // settles instead of stopping dead
+    const airborne = 1 - smooth(p.fall - 2.1, p.fall + 0.5, s);
+    const ease = airborne * (1 - Math.exp(-s / 1.4));
+    const phase = s * p.beat;
+    const go = smooth(0, p.fall + 0.6, s);
+    return {
+      at: [mix(from[0], p.land[0], go) + p.swing * Math.sin(phase) * ease, p.land[1] - height - Math.abs(p.swing) * 0.2 * (1 - Math.cos(phase * 2)) * ease],
+      turn: p.angle + 0.16 + p.spin * go + Math.cos(phase) * Math.sign(p.swing) * -0.42 * ease,
+      pitch: mix(0.62 * Math.sin(phase * 0.8 + 0.4) * ease, p.flat, 1 - airborne),
+      roll: 0.75 * Math.sin(phase) * Math.sign(p.swing) * ease,
+      curl: mix(p.curl, p.curl * 0.8, go),
+      near: mix(1, 1.24, go),                                                   // the front of the table is closer to us
+      height,
+      alpha: 1 - smooth(p.fall + LIE, p.fall + LIE + WITHER, s),
+      behind: from[1] + drop - height < 842
+    };
+  };
+
+  /* ---------------- Shaders ---------------- */
+
+  const HEAD = `#version 300 es
+    precision highp float;
+    uniform vec4 uView;
+    uniform vec2 uSway;
+    const vec2 MOUTH = vec2(${MOUTH.map((v) => v.toFixed(1))}), NECK = vec2(${NECK.map((v) => v.toFixed(1))});
+    float lum(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+    vec2 turn(vec2 p, vec2 c, float a) { float s = sin(a), k = cos(a); p -= c; return c + vec2(p.x * k - p.y * s, p.x * s + p.y * k); }
+    float bend(vec2 p) { return smoothstep(0., 1., distance(p, MOUTH) / 430.); }
+    float bloom(vec2 p) { return smoothstep(2030., 1960., p.x); }
+  `;
+
+  const LAYER_VERT = `${HEAD}
+    in vec2 aGrid;
+    uniform vec4 uRect, uCrop;
+    uniform vec3 uPlace;
+    uniform int uMotion;
+    uniform vec3 uAir;      // clock, wind on the curtain, lift of the pages
+    uniform vec2 uLean;     // how far the flask's shadow stretches and tilts
+    uniform vec3 uPetal;    // centre, cup
+    uniform mat3 uPose;
+    out vec2 vUv;
+    out vec2 vAt;
+    out float vShade;
+    void main() {
+      vec2 p = uRect.xy + aGrid * uRect.zw, g = aGrid;
+      vShade = 1.;
+      if (uMotion == 1) {                                 // curtain: pinned above, waves run down the cloth
+        float t = uAir.x, w = uAir.y, hang = g.y * g.y * (3. - 2. * g.y);
+        float a = g.y * 5.4 - t * 1.25 + g.x * 1.7, b = g.y * 10.6 - t * 2.1 + g.x * 3.3 + 1.3;
+        p.x += hang * ((w - .36) * 150. + sin(a) * (9. + 40. * w) + sin(b) * (3. + 13. * w) * g.x);
+        p.y -= hang * g.y * ((w - .36) * 62. + cos(a) * 9. * w) * (.35 + .9 * g.x);
+        vShade += hang * (cos(a) * (.05 + .20 * w) + cos(b) * .07 * w);
+      } else if (uMotion == 2) {                          // rose: bends from the flask, nods on its neck, leaves shiver
+        p = turn(p, NECK, uSway.y * bloom(p));
+        p = turn(p, MOUTH, uSway.x * bend(p));
+        p.y += sin(uAir.x * 2.4 + p.x * .021) * 2.2 * uAir.y * smoothstep(2020., 2300., p.x);
+      } else if (uMotion == 3) {                          // pages: only the loose corners know about the wind
+        vec2 d = p - vec2(300., 1350.), e = p - vec2(1312., 1350.);
+        p += vec2(10., -17.) * uAir.z * exp(-dot(d, d) / 8200.) + vec2(-4., -8.) * uAir.z * exp(-dot(e, e) / 4600.);
+      } else if (uMotion == 4) {                          // petal: a cupped sheet turning in the air
+        vec2 q = g * 2. - 1.;
+        float size = min(uRect.z, uRect.w) * .5;
+        vec3 l = uPose * vec3(q * uRect.zw * .5, uPetal.z * size * (dot(q * q, vec2(.65, .35)) - .3));
+        vec3 n = uPose * normalize(vec3(-1.3 * uPetal.z * q.x, -.7 * uPetal.z * q.y, 1.));
+        n *= sign(n.z);
+        p = uPetal.xy + l.xy;
+        vShade = .74 + .34 * clamp(dot(n, normalize(vec3(.62, -.28, .74))), 0., 1.);
+      } else {
+        float r = uRect.x + uRect.z - p.x;
+        p += vec2(-r * uLean.x, r * uLean.y);
+      }
+      vAt = p;
+      vUv = uCrop.xy + g * uCrop.zw;
+      vec2 s = (p * uPlace.z + uPlace.xy - uView.xy) / uView.zw;
+      gl_Position = vec4(s.x * 2. - 1., 1. - s.y * 2., 0., 1.);
+    }`;
+
+  /* Two targets: paint, and what kind of thing was painted (wall, self-lit, object; none of them is the table). */
+  const LAYER_FRAG = `${HEAD}
+    in vec2 vUv;
+    in vec2 vAt;
+    in float vShade;
+    uniform sampler2D uTex;
+    uniform vec3 uKind;
+    uniform vec2 uInk;      // gain, opacity
+    uniform float uBlur;    // above zero the layer is only the shadow it throws
+    layout(location = 0) out vec4 oPaint;
+    layout(location = 1) out vec4 oKind;
+    void main() {
+      if (uBlur > 0.) {
+        oPaint = vec4(.035, .02, .03, 1.) * textureLod(uTex, vUv, uBlur).a * uInk.y;
+        oKind = vec4(0.);
+        return;
+      }
+      vec4 c = texture(uTex, vUv, -.6) * uInk.y;
+      oPaint = vec4(c.rgb * uInk.x * vShade, c.a);
+      oKind = vec4(uKind, 1.) * c.a;
+    }`;
+
+  const SKY_FRAG = `${HEAD}
+    in vec2 vUv;
+    in vec2 vAt;
+    uniform sampler2D uTex, uMoonTex, uClouds;
+    uniform vec3 uMoon;     // centre and radius
+    uniform float uDrift, uMoonlight;
+    layout(location = 0) out vec4 oPaint;
+    layout(location = 1) out vec4 oKind;
+    void main() {
+      vec2 d = vAt - uMoon.xy;
+      float r = length(d);
+      vec3 c = texture(uTex, (d + vec2(202., 198.)) / vec2(448., 700.)).rgb * mix(.74, 1., uMoonlight);
+      vec4 m = texture(uMoonTex, d / (uMoon.z * 2.4) + .5);
+      c = c * (1. - m.a) + m.rgb;
+      vec4 veil = texture(uClouds, vec2(vAt.x * -.55 + uDrift * -.4, (d.y + 60.) * .55 + 230.) / vec2(1536., 448.)) * .5;
+      c = c * (1. - veil.a) + veil.rgb * (.62 + .5 * exp(-r / 120.));
+      vec4 k = texture(uClouds, vec2(vAt.x + uDrift, d.y + 198.) / vec2(1536., 448.));
+      c = c * (1. - k.a) + k.rgb * (.52 + 1.0 * exp(-r / 125.));
+      c += vec3(.20, .205, .185) * exp(-r * r / (uMoon.z * uMoon.z * 4.5)) * (1. - .55 * k.a) * (1. - m.a);
+      oPaint = vec4(c, 1.);
+      oKind = vec4(0., 1., 0., 1.);
+    }`;
+
+  const WORDS_FRAG = `${HEAD}
+    in vec2 vUv;
+    in vec2 vAt;
+    uniform sampler2D uTex, uCloth;
+    uniform float uPen;
+    layout(location = 0) out vec4 oPaint;
+    layout(location = 1) out vec4 oKind;
+    void main() {
+      vec4 c = texture(uTex, vUv);
+      float when = c.r / max(c.a, .004) * 1.02;
+      float dry = texture(uCloth, gl_FragCoord.xy / 512.).g;
+      float a = smoothstep(.10, .70, c.a - dry * .20 + .06) * smoothstep(when - .001, when + .005, uPen);
+      oPaint = vec4(vec3(.93, .90, .855) * a, a) * .93;
+      oKind = vec4(0., a, 0., a) * .93;
+    }`;
+
+  const LIGHT_VERT = `#version 300 es
+    in vec2 aGrid;
+    void main() { gl_Position = vec4(aGrid * 2. - 1., 0., 1.); }`;
+
+  const LIGHT_FRAG = `${HEAD}
+    uniform sampler2D uPaint, uKinds, uRose, uCloth;
+    uniform vec4 uRoseRect;
+    uniform vec3 uPlace;
+    uniform vec3 uCandle;     // where the flame is, off the canvas, and how strong
+    uniform vec2 uReach, uSize, uWindow;
+    uniform float uTable, uMoonlight, uFade, uWeave;
+    out vec4 oColor;
+    void main() {
+      vec2 uv = gl_FragCoord.xy / uSize, px = 1. / uSize;
+      vec2 p = uView.xy + vec2(uv.x, 1. - uv.y) * uView.zw;
+      vec3 paint = texture(uPaint, uv).rgb, kind = texture(uKinds, uv).rgb;
+      float table = clamp(1. - kind.r - kind.g - kind.b, 0., 1.);
+      vec3 cloth = texture(uCloth, gl_FragCoord.xy / 512.).rgb;
+
+      /* How proud this spot of paint stands of its surroundings. Light catches the high strokes first, so its edge
+         breaks up over the brushwork instead of fading like a lamp in a render. */
+      float here = lum(paint);
+      float ridge = clamp(log2((here + .035) / (lum(textureLod(uPaint, uv, 5.).rgb) + .035)), -1., 1.) + (cloth.g - .5) * .35;
+
+      /* Candle on the wall, with the shadow the rose throws across it. */
+      vec2 d = (p - uCandle.xy) / uReach;
+      float pool = exp(-1.2 * dot(d, d));
+      pool = clamp(pool * (1. + 2.6 * ridge * pool * (1. - pool)), 0., 1.2);
+      vec2 q = (mix(uCandle.xy, p, .80) - uPlace.xy) / uPlace.z;
+      q = turn(q, MOUTH, -uSway.x * bend(q));
+      q = turn(q, NECK, -uSway.y * bloom(q));
+      float shade = smoothstep(.12, .85, textureLod(uRose, (q - uRoseRect.xy) / uRoseRect.zw, 4.4).a + ridge * .12);
+      float glow = pool * uCandle.z * (1. - .74 * shade);
+      vec3 wall = vec3(.285, .250, .300) + glow * vec3(.86, .74, .52);
+      vec3 ochre = lum(paint) * vec3(1.42, .90, .56);                       // plum turns umber where the flame reaches it
+      paint = mix(paint, ochre, kind.r * clamp(glow * .85, 0., .72));
+
+      /* Candle low across the table, moonlight spilling in under the window. */
+      vec2 e = vec2((p.x - uCandle.x) / (uReach.x * 1.35), (p.y - uTable - 170.) / 520.);
+      float low = exp(-1.25 * dot(e, e));
+      low = clamp(low * (1. + 1.8 * ridge * low * (1. - low)), 0., 1.2);
+      vec2 f = (p - vec2(uWindow.x, uTable + 120.)) / vec2(uWindow.y, 210.);
+      vec3 wood = vec3(.200, .190, .215) + low * uCandle.z * vec3(.80, .64, .45) + exp(-dot(f, f)) * uMoonlight * (1. + ridge * .5) * vec3(.13, .20, .27);
+
+      /* Painted things already carry their own light and dark: warm paint answers the candle, cold paint the moon. */
+      float warm = smoothstep(-.03, .20, (paint.r - paint.b) / (paint.r + paint.b + .05));
+      float near = exp(-.42 * dot(d, d));
+      vec3 thing = vec3(1.) + warm * mix(.25, .92, near) * (uCandle.z - 1.) * vec3(.92, 1., 1.12) + (1. - warm) * .6 * (uMoonlight - 1.);
+
+      vec3 c = paint * (wall * kind.r + wood * table + thing * kind.b + vec3(1.) * kind.g);
+
+      /* Canvas and ridges, faint: a raking glance from the candle side, and weave showing where the paint is thin. */
+      float dx = lum(texture(uPaint, uv + vec2(px.x, 0.)).rgb) - lum(texture(uPaint, uv - vec2(px.x, 0.)).rgb);
+      float dy = lum(texture(uPaint, uv + vec2(0., px.y)).rgb) - lum(texture(uPaint, uv - vec2(0., px.y)).rgb);
+      c *= 1. + clamp((dy * .5 - dx) / (here + .16), -.5, .5) * .16;
+      c *= 1. + (cloth.r - .5) * uWeave * mix(.19, .10, smoothstep(.02, .5, lum(c)));
+      c += vec3(.010, .008, .010) * smoothstep(.62, 1., cloth.r * .6 + cloth.g * .5) * (1. - kind.g);
+
+      vec2 v = (uv - vec2(.52, .5)) * vec2(1.06, 1.);
+      c *= 1. - mix(.62, .26, kind.g) * smoothstep(.30, .84, length(v));
+      c = c * uFade + (cloth.b - .5) / 255. * 1.6;
+      oColor = vec4(c, 1.);
+    }`;
+
+  /* ---------------- WebGL plumbing ---------------- */
+
+  const GRID = 40;
+
+  const build = (gl, vert, frag) => {
+    const prog = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      gl.attachShader(prog, sh);
+    }
+    gl.bindAttribLocation(prog, 0, 'aGrid');
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(prog) || gl.getAttachedShaders(prog).map((s) => gl.getShaderInfoLog(s)).join('\n'));
+    }
+    const at = {};
+    for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
+      const { name, type } = gl.getActiveUniform(prog, i);
+      at[name] = { type, where: gl.getUniformLocation(prog, name) };
+    }
+    const set = (values) => {
+      for (const [name, v] of Object.entries(values)) {
+        const u = at[name];
+        if (!u) continue;
+        if (u.type === gl.FLOAT) gl.uniform1f(u.where, v);
+        else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.where, v);
+        else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.where, v);
+        else if (u.type === gl.FLOAT_VEC4) gl.uniform4fv(u.where, v);
+        else if (u.type === gl.FLOAT_MAT3) gl.uniformMatrix3fv(u.where, false, v);
+        else gl.uniform1i(u.where, v);
+      }
+    };
+    return { use: (values) => { gl.useProgram(prog); set(values); }, set };
+  };
+
+  const texture = (gl, source, { wrapX = gl.CLAMP_TO_EDGE, wrapY = gl.CLAMP_TO_EDGE } = {}) => {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapX);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapY);
+    return tex;
+  };
+
+  /* Linen seen up close, one tile: weave in red, grain in green, dither in blue. Paint sits thicker in some places,
+     so the weave comes and goes. */
+  const linen = (thread) => {
+    const n = 512, count = Math.max(2, Math.round(n / thread / 2) * 2), half = Math.PI / 2;
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d'), img = g.createImageData(n, n);
+    const wave = (a, b, k) => Math.sin((a * 3 + b * 2) * 2 * Math.PI / n + k) * Math.sin((a * -2 + b * 5) * 2 * Math.PI / n + k * 2.3);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const u = (x / n) * count + wave(y, x, 1) * 0.35, v = (y / n) * count + wave(x, y, 4) * 0.35;
+        const i = Math.floor(u), j = Math.floor(v), fu = (u - i) * 2 - 1, fv = (v - j) * 2 - 1;
+        const bump = (i + j) & 1
+          ? Math.cos(fu * half) * (1 - 0.35 * fv * fv) * (0.7 + 0.6 * hash(((i + count) % count) + 11))
+          : Math.cos(fv * half) * (1 - 0.35 * fu * fu) * (0.7 + 0.6 * hash(((j + count) % count) + 97));
+        const thin = 0.5 + 0.32 * wave(x, y, 2) + 0.18 * wave(y, x, 5), o = (y * n + x) * 4;
+        img.data[o] = clamp(0.5 + (bump - 0.55) * 1.1 * thin + (Math.random() - 0.5) * 0.3) * 255;
+        img.data[o + 1] = Math.random() * 255;
+        img.data[o + 2] = Math.random() * 255;
+        img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  };
+
+  const loadArt = () => new Promise((resolve, reject) => {
+    if (window.roseArt) return resolve(window.roseArt);
+    const tag = document.createElement('script');
+    tag.src = `${HERE}art.js`;
+    tag.onload = () => resolve(window.roseArt);
+    tag.onerror = reject;
+    document.head.append(tag);
+  }).then((art) => Promise.all(Object.entries(art).map(async ([name, src]) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return [name, img];
+  }))).then(Object.fromEntries);
+
+  /* How much of the moon each stretch of cloud hides, so moonlight can dim as it passes. */
+  const readCover = (clouds, radius) => {
+    const c = document.createElement('canvas'), k = 4;
+    c.width = clouds.width / k;
+    c.height = clouds.height / k;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(clouds, 0, 0, c.width, c.height);
+    const { data } = g.getImageData(0, 0, c.width, c.height);
+    const cy = Math.round(198 / k), r = Math.round(radius / k), cover = [];
+    for (let x = 0; x < c.width; x++) {
+      let sum = 0, n = 0;
+      for (let y = cy - r; y <= cy + r; y++) for (let i = -r; i <= r; i++) { sum += data[(y * c.width + ((x + i + c.width) % c.width)) * 4 + 3]; n++; }
+      cover.push(sum / n / 255);
+    }
+    return (x) => {
+      const u = (((x / k) % c.width) + c.width) % c.width, i = Math.floor(u);
+      return mix(cover[i], cover[(i + 1) % c.width], u - i);
+    };
+  };
+
+  /* Turn in the picture plane, then tip away from the viewer, then roll. Column major. */
+  const pose = (z, x, y) => {
+    const [sz, cz, sx, cx, sy, cy] = [Math.sin(z), Math.cos(z), Math.sin(x), Math.cos(x), Math.sin(y), Math.cos(y)];
+    return [
+      cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz,
+      -cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz,
+      sy, -sx * cy, cx * cy
+    ];
+  };
+
+  /* ---------------- The hero ---------------- */
+
   const mount = (container) => {
     container.innerHTML = `
-      <section class="hero-rose" aria-label="Moonlit room with a white rose in a glass vase">
+      <section class="hero-rose" aria-label="A white rose in a glass flask, on a table by an open window at night">
         <canvas class="hero-rose__canvas" aria-hidden="true"></canvas>
-        <blockquote class="hero-rose__quote hero-rose__quote-glow">
-          <p>
-            <span class="hero-rose__line">&ldquo;It is the <span class="hero-rose__drift">time</span></span>
-            <span class="hero-rose__line">you have <span class="hero-rose__drift--down">wasted</span></span>
-            <span class="hero-rose__line">for your rose</span>
-            <span class="hero-rose__line">that makes your <span class="hero-rose__drift">rose</span></span>
-            <span class="hero-rose__line">so important.&rdquo;</span>
-          </p>
-        </blockquote>
+        <p class="hero-rose__quote">${QUOTE}</p>
       </section>
     `;
-
     const root = container.querySelector('.hero-rose');
     const cv = container.querySelector('.hero-rose__canvas');
-    const ctx = cv.getContext('2d');
-    const DPR = Math.min(window.devicePixelRatio || 1, 2);
-    const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, gone = false, watcher = null;
 
-    /* ---------------- Deterministic PRNG ---------------- */
-    const makeRng = (seedStart) => {
-      let s = seedStart | 0;
-      return () => {
-        s = (s + 0x6d2b79f5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
+    const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+    const stop = () => { cancelAnimationFrame(raf); watcher?.disconnect(); };
+    const giveUp = () => { stop(); root.classList.add('is-still'); };
+    const leave = () => {
+      gone = true;
+      stop();
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     };
-    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-    const lerp = (a, b, t) => a + (b - a) * t;
-    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    if (!gl) { giveUp(); return leave; }
+    cv.addEventListener('webglcontextlost', () => { if (!gone) giveUp(); });
 
-    /* ---------------- Hand-inked stroke helper ---------------- */
-    const inkPolyline = (g, pts, opts = {}) => {
-      const {
-        color = '#1e1513',
-        width = 1.4,
-        alpha = 0.9,
-        jitter = 0.9,
-        seed = 11,
-        closed = false,
-        echo = true
-      } = opts;
-      if (pts.length < 2) return;
-      const rng = makeRng(seed);
-      const count = closed ? pts.length : pts.length - 1;
-      g.save();
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.strokeStyle = color;
-
-      const buildPass = (amp, passSeed) => {
-        const pr = makeRng(passSeed);
-        g.beginPath();
-        g.moveTo(pts[0][0] + (pr() - 0.5) * amp, pts[0][1] + (pr() - 0.5) * amp);
-        for (let i = 0; i < count; i++) {
-          const a = pts[i];
-          const b = pts[(i + 1) % pts.length];
-          const dx = b[0] - a[0];
-          const dy = b[1] - a[1];
-          const len = Math.hypot(dx, dy) || 1;
-          const nx = -dy / len;
-          const ny = dx / len;
-          const mx = (a[0] + b[0]) * 0.5 + nx * (pr() - 0.5) * amp * 1.15;
-          const my = (a[1] + b[1]) * 0.5 + ny * (pr() - 0.5) * amp * 1.15;
-          g.quadraticCurveTo(mx, my, b[0] + (pr() - 0.5) * amp * 0.65, b[1] + (pr() - 0.5) * amp * 0.65);
-        }
-        if (closed) g.closePath();
-      };
-
-      g.globalAlpha = alpha;
-      g.lineWidth = width;
-      buildPass(jitter, (rng() * 1e6) | 0);
-      g.stroke();
-
-      if (echo) {
-        g.globalAlpha = alpha * 0.28;
-        g.lineWidth = Math.max(0.55, width * 0.62);
-        buildPass(jitter * 1.55, (rng() * 1e6) | 0);
-        g.stroke();
+    const paint = (art) => {
+      const layer = build(gl, LAYER_VERT, LAYER_FRAG);
+      const sky = build(gl, LAYER_VERT, SKY_FRAG);
+      const words = build(gl, LAYER_VERT, WORDS_FRAG);
+      const light = build(gl, LIGHT_VERT, LIGHT_FRAG);
+      const tex = {};
+      for (const [name, img] of Object.entries(art)) {
+        tex[name] = texture(gl, img, { wrapX: { wall: gl.MIRRORED_REPEAT, wood: gl.REPEAT, clouds: gl.REPEAT }[name] });
       }
-      g.restore();
-    };
+      const cover = readCover(art.clouds, 34);
 
-    const sampleCubic = (p0, p1, p2, p3, steps = 14) => {
-      const out = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const m = 1 - t;
-        out.push([
-          m * m * m * p0[0] + 3 * m * m * t * p1[0] + 3 * m * t * t * p2[0] + t * t * t * p3[0],
-          m * m * m * p0[1] + 3 * m * m * t * p1[1] + 3 * m * t * t * p2[1] + t * t * t * p3[1]
-        ]);
+      const verts = [], tris = [];
+      for (let y = 0; y <= GRID; y++) for (let x = 0; x <= GRID; x++) verts.push(x / GRID, y / GRID);
+      for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+        const i = y * (GRID + 1) + x;
+        tris.push(i, i + 1, i + GRID + 1, i + 1, i + GRID + 2, i + GRID + 1);
       }
-      return out;
-    };
-
-    /* ---------------- Shared texture generators ---------------- */
-    const buildGrainPattern = () => {
-      const size = 220;
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      const g = c.getContext('2d');
-      const img = g.createImageData(size, size);
-      const rng = makeRng(40920);
-      for (let i = 0; i < img.data.length; i += 4) {
-        const n = rng();
-        const v = n > 0.5 ? 236 : 16;
-        const a = Math.abs(n - 0.5) * 34;
-        img.data[i] = v;
-        img.data[i + 1] = n > 0.5 ? 226 : 12;
-        img.data[i + 2] = n > 0.5 ? 210 : 22;
-        img.data[i + 3] = a;
-      }
-      g.putImageData(img, 0, 0);
-
-      /* Subtle paper fibers and charcoal specks (4.09.18 / 4.09.21 vibe) */
-      g.lineWidth = 0.6;
-      for (let i = 0; i < 60; i++) {
-        const x = rng() * size;
-        const y = rng() * size;
-        const ang = rng() * Math.PI * 2;
-        const len = 4 + rng() * 14;
-        g.strokeStyle = rng() < 0.55 ? 'rgba(235, 224, 205, 0.045)' : 'rgba(18, 12, 20, 0.065)';
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-        g.stroke();
-      }
-      for (let i = 0; i < 36; i++) {
-        g.fillStyle = rng() < 0.5 ? 'rgba(240, 232, 214, 0.06)' : 'rgba(8, 5, 10, 0.14)';
-        g.beginPath();
-        g.arc(rng() * size, rng() * size, 0.5 + rng() * 1.1, 0, Math.PI * 2);
-        g.fill();
-      }
-      return c;
-    };
-
-    const buildMoonSprite = () => {
-      const sz = 160;
-      const c = document.createElement('canvas');
-      c.width = c.height = sz * 2;
-      const g = c.getContext('2d');
-      g.scale(2, 2);
-      const cx = sz / 2;
-      const cy = sz / 2;
-      const r = 30;
-      const rng = makeRng(2026);
-
-      /* Grimshaw soft misty halo */
-      const h1 = g.createRadialGradient(cx, cy, r * 0.4, cx, cy, 78);
-      h1.addColorStop(0, 'rgba(236, 234, 216, 0.72)');
-      h1.addColorStop(0.32, 'rgba(186, 202, 192, 0.28)');
-      h1.addColorStop(0.65, 'rgba(104, 128, 126, 0.11)');
-      h1.addColorStop(1, 'rgba(60, 82, 86, 0)');
-      g.fillStyle = h1;
-      g.beginPath();
-      g.arc(cx, cy, 78, 0, Math.PI * 2);
-      g.fill();
-
-      /* Moon body */
-      g.save();
-      g.beginPath();
-      g.arc(cx, cy, r, 0, Math.PI * 2);
-      g.clip();
-      const mg = g.createRadialGradient(cx - 9, cy - 8, 2, cx, cy, r * 1.18);
-      mg.addColorStop(0, '#f6f2e4');
-      mg.addColorStop(0.55, '#e0dccb');
-      mg.addColorStop(1, '#b1b8ad');
-      g.fillStyle = mg;
-      g.fillRect(cx - r - 2, cy - r - 2, r * 2 + 4, r * 2 + 4);
-
-      /* Soft painterly lunar maria washes (avoiding hard cartoon circles) */
-      const maria = [
-        [-9, -7, 14, 10, -0.35, 0.11],
-        [8, -11, 13, 9, 0.45, 0.09],
-        [-2, 10, 16, 10, 0.2, 0.1],
-        [12, 4, 10, 12, -0.4, 0.1],
-        [-15, 4, 9, 10, 0.15, 0.08]
-      ];
-      for (const [dx, dy, rx, ry, rot, a] of maria) {
-        const lg = g.createRadialGradient(cx + dx, cy + dy, 1, cx + dx, cy + dy, Math.max(rx, ry));
-        lg.addColorStop(0, `rgba(98, 106, 98, ${a})`);
-        lg.addColorStop(0.65, `rgba(116, 122, 114, ${a * 0.45})`);
-        lg.addColorStop(1, 'rgba(116, 122, 114, 0)');
-        g.fillStyle = lg;
-        g.save();
-        g.translate(cx + dx, cy + dy);
-        g.rotate(rot);
-        g.beginPath();
-        g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
-      for (let i = 0; i < 14; i++) {
-        const a = rng() * Math.PI * 2;
-        const d = rng() * r * 0.78;
-        const cr = 3 + rng() * 6;
-        const cg = g.createRadialGradient(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0, cx + Math.cos(a) * d, cy + Math.sin(a) * d, cr);
-        cg.addColorStop(0, `rgba(104, 110, 102, ${0.06 + rng() * 0.05})`);
-        cg.addColorStop(1, 'rgba(104, 110, 102, 0)');
-        g.fillStyle = cg;
-        g.beginPath();
-        g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, cr, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-
-      /* Soft luminous rim wash */
-      const rim = g.createRadialGradient(cx, cy, r * 0.82, cx, cy, r * 1.12);
-      rim.addColorStop(0, 'rgba(244, 240, 224, 0)');
-      rim.addColorStop(0.65, 'rgba(232, 234, 218, 0.25)');
-      rim.addColorStop(1, 'rgba(180, 198, 188, 0)');
-      g.fillStyle = rim;
-      g.beginPath();
-      g.arc(cx, cy, r * 1.12, 0, Math.PI * 2);
-      g.fill();
-      return c;
-    };
-
-    /* ---------------- Hand-inked watercolor White Rose sprites ---------------- */
-    const drawCrossHatch = (g, x, y, w, h, angle, spacing, alpha, seed) => {
-      const rng = makeRng(seed);
-      g.save();
-      g.translate(x, y);
-      g.rotate(angle);
-      g.strokeStyle = `rgba(54, 37, 30, ${alpha})`;
-      g.lineWidth = 0.72;
-      g.lineCap = 'round';
-      for (let py = -h * 0.5; py <= h * 0.5; py += spacing) {
-        if (rng() < 0.14) continue;
-        const lx = -w * (0.38 + rng() * 0.16);
-        const rx = w * (0.32 + rng() * 0.2);
-        g.beginPath();
-        g.moveTo(lx, py + (rng() - 0.5) * 0.9);
-        g.quadraticCurveTo(0, py + (rng() - 0.5) * 2.1, rx, py + (rng() - 0.5) * 0.9);
-        g.stroke();
-      }
-      g.restore();
-    };
-
-    const drawWatercolorPetal = (g, pathFn, opts) => {
-      const {
-        x0, y0, x1, y1,
-        cLight = '#f0e7d6',
-        cMid = '#e1d3bd',
-        cBase = '#b79e8d',
-        cEdgeShadow = 'rgba(104, 86, 80, 0.28)',
-        hatch = null,
-        outlinePts = null,
-        lipHighlight = null,
-        seed = 1,
-        width = 1.25
-      } = opts;
-
-      g.save();
-      pathFn(g);
-      const grad = g.createLinearGradient(x0, y0, x1, y1);
-      grad.addColorStop(0, cLight);
-      grad.addColorStop(0.55, cMid);
-      grad.addColorStop(1, cBase);
-      g.fillStyle = grad;
-      g.fill();
-
-      /* Soft clipped washes + sepia cross-hatching inside petal */
-      g.clip();
-      const rng = makeRng(seed);
-      for (let i = 0; i < 4; i++) {
-        const bx = lerp(x0, x1, rng());
-        const by = lerp(y0, y1, rng());
-        const br = 12 + rng() * 22;
-        const bg = g.createRadialGradient(bx, by, 0, bx, by, br);
-        bg.addColorStop(0, i % 2 === 0 ? cEdgeShadow : 'rgba(255, 248, 232, 0.14)');
-        bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        g.fillStyle = bg;
-        g.beginPath();
-        g.arc(bx, by, br, 0, Math.PI * 2);
-        g.fill();
-      }
-
-      /* Delicate faint petal veins fanning from base */
-      g.strokeStyle = 'rgba(116, 94, 82, 0.16)';
-      g.lineWidth = 0.65;
-      for (let i = -2; i <= 2; i++) {
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.quadraticCurveTo(
-          lerp(x1, x0, 0.5) + i * 7.5,
-          lerp(y1, y0, 0.55),
-          x0 + i * 11,
-          y0 + Math.abs(i) * 4
-        );
-        g.stroke();
-      }
-
-      if (hatch) {
-        drawCrossHatch(g, hatch.x, hatch.y, hatch.w, hatch.h, hatch.ang, hatch.spacing || 3.4, hatch.alpha || 0.22, seed + 55);
-      }
-
-      if (lipHighlight) {
-        g.strokeStyle = 'rgba(255, 251, 240, 0.55)';
-        g.lineWidth = 2.6;
-        g.lineCap = 'round';
-        g.beginPath();
-        lipHighlight(g);
-        g.stroke();
-      }
-      g.restore();
-
-      if (outlinePts) {
-        inkPolyline(g, outlinePts, { color: '#2b1e1a', width, alpha: 0.72, jitter: 0.85, seed: seed + 19, echo: true });
-      } else {
-        g.save();
-        pathFn(g);
-        g.strokeStyle = 'rgba(36, 25, 22, 0.86)';
-        g.lineWidth = width;
-        g.lineJoin = 'round';
-        g.stroke();
-        g.restore();
-      }
-    };
-
-    /* Compound serrated rose leaflet matching 3.44.46 & 4.09.21 */
-    const drawRoseLeaf = (g, length, halfW, bend, shade, seed) => {
-      const rng = makeRng(seed);
-      const upper = [];
-      const lower = [];
-      const steps = 11;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const x = t * length;
-        const profile = Math.sin(Math.pow(t, 0.72) * Math.PI);
-        const tooth = i > 1 && i < steps ? (i % 2 === 0 ? 1.12 : 0.94) : 1;
-        const w = halfW * profile * tooth;
-        const cy = Math.sin(t * Math.PI) * bend;
-        upper.push([x, cy - w]);
-        lower.unshift([x, cy + w * 0.95]);
-      }
-      const poly = upper.concat(lower.slice(1));
-
-      g.save();
-      g.beginPath();
-      g.moveTo(poly[0][0], poly[0][1]);
-      for (let i = 1; i < poly.length; i++) g.lineTo(poly[i][0], poly[i][1]);
-      g.closePath();
-
-      const grad = g.createLinearGradient(0, -halfW, length, halfW);
-      if (shade === 'dark') {
-        grad.addColorStop(0, '#36442d');
-        grad.addColorStop(0.55, '#253120');
-        grad.addColorStop(1, '#171f15');
-      } else {
-        grad.addColorStop(0, '#4c5c3b');
-        grad.addColorStop(0.52, '#34432a');
-        grad.addColorStop(1, '#1f291c');
-      }
-      g.fillStyle = grad;
-      g.fill();
-
-      g.clip();
-      /* Subtle upper-half leaf highlight wash */
-      const hg = g.createLinearGradient(0, -halfW, 0, halfW * 0.35);
-      hg.addColorStop(0, 'rgba(182, 194, 152, 0.16)');
-      hg.addColorStop(1, 'rgba(182, 194, 152, 0)');
-      g.fillStyle = hg;
-      g.fillRect(0, -halfW * 1.4, length * 1.05, halfW * 1.8);
-
-      /* Watercolor mottling */
-      for (let i = 0; i < 4; i++) {
-        const mx = rng() * length;
-        const my = (rng() - 0.5) * halfW;
-        g.fillStyle = rng() < 0.5 ? 'rgba(16, 22, 14, 0.2)' : 'rgba(140, 148, 110, 0.12)';
-        g.beginPath();
-        g.arc(mx, my, 6 + rng() * 10, 0, Math.PI * 2);
-        g.fill();
-      }
-
-      /* Midrib and feather veins */
-      g.strokeStyle = 'rgba(20, 24, 16, 0.72)';
-      g.lineWidth = 1.05;
-      g.beginPath();
-      g.moveTo(0, 0);
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        g.lineTo(t * length, Math.sin(t * Math.PI) * bend);
-      }
-      g.stroke();
-
-      g.strokeStyle = 'rgba(130, 138, 102, 0.28)';
-      g.lineWidth = 0.7;
-      for (let i = 2; i < steps; i++) {
-        const t = i / steps;
-        const bx = t * length;
-        const by = Math.sin(t * Math.PI) * bend;
-        const span = halfW * Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.85;
-        g.beginPath();
-        g.moveTo(bx, by);
-        g.quadraticCurveTo(bx + length * 0.08, by - span * 0.55, bx + length * 0.14, by - span * 0.92);
-        g.moveTo(bx, by);
-        g.quadraticCurveTo(bx + length * 0.08, by + span * 0.55, bx + length * 0.14, by + span * 0.9);
-        g.stroke();
-      }
-      g.restore();
-
-      inkPolyline(g, poly, { color: '#161510', width: 1.25, alpha: 0.94, jitter: 0.55, seed: seed + 33, closed: true, echo: true });
-    };
-
-    /* Sculpted 3/4 ink-and-watercolor white garden rose bloom (inspired by 3.44.46 PM.jpeg) */
-    const buildRoseBloomSprite = () => {
-      const sz = 280;
-      const c = document.createElement('canvas');
-      c.width = c.height = sz * 2;
-      const g = c.getContext('2d');
-      g.scale(2, 2);
-      const cx = sz / 2;
-      const cy = sz / 2 + 12;
-
-      /* Slight natural garden-rose cup angle tilting softly left */
-      g.save();
-      g.translate(cx, cy);
-      g.rotate(-0.16);
-      g.scale(1.16, 1.12);
-
-      const drawCupPetal = (p0, c1, c2, p1, c3, c4, palette, hatchCfg, seed, w = 1.18) => {
-        const top = sampleCubic(p0, c1, c2, p1, 14);
-        const bot = sampleCubic(p1, c3, c4, p0, 12);
-        const outline = top.concat(bot.slice(1, -1));
-        drawWatercolorPetal(
-          g,
-          (ctx2) => {
-            ctx2.beginPath();
-            ctx2.moveTo(p0[0], p0[1]);
-            ctx2.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p1[0], p1[1]);
-            ctx2.bezierCurveTo(c3[0], c3[1], c4[0], c4[1], p0[0], p0[1]);
-            ctx2.closePath();
-          },
-          {
-            x0: palette.x0, y0: palette.y0, x1: palette.x1, y1: palette.y1,
-            cLight: palette.l, cMid: palette.m, cBase: palette.b,
-            cEdgeShadow: palette.sh || 'rgba(116, 94, 86, 0.24)',
-            hatch: hatchCfg,
-            outlinePts: outline,
-            lipHighlight: (ctx2) => {
-              ctx2.moveTo(p0[0] + (p1[0] - p0[0]) * 0.14, p0[1] + (p1[1] - p0[1]) * 0.14);
-              ctx2.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p1[0] - (p1[0] - p0[0]) * 0.12, p1[1] - (p1[1] - p0[1]) * 0.12);
-            },
-            seed,
-            width: w
-          }
-        );
-      };
-
-      /* --- Layer 1: Broad airy back guard petals (lush open silhouette like 3.44.46!) --- */
-      drawCupPetal(
-        [-42, 16], [-66, -24], [-40, -64], [-4, -56], [4, -22], [-10, 18],
-        { x0: -40, y0: -56, x1: -10, y1: 14, l: '#ece5d9', m: '#d4c8ba', b: '#9f877b', sh: 'rgba(92,84,92,0.3)' },
-        { x: -24, y: -14, w: 28, h: 32, ang: 0.42, spacing: 3.3, alpha: 0.25 },
-        101, 1.08
-      );
-      drawCupPetal(
-        [6, -54], [38, -68], [72, -38], [54, -2], [34, 18], [8, 12],
-        { x0: 54, y0: -58, x1: 16, y1: 12, l: '#f4ead7', m: '#dcc9b3', b: '#9d7e6c', sh: 'rgba(122,82,66,0.28)' },
-        { x: 30, y: -16, w: 32, h: 36, ang: -0.48, spacing: 3.1, alpha: 0.24 },
-        102, 1.08
-      );
-      drawCupPetal(
-        [-22, -50], [-4, -76], [30, -72], [36, -42], [18, -22], [-10, -24],
-        { x0: 8, y0: -72, x1: 6, y1: -24, l: '#f5eedc', m: '#e0d2be', b: '#a68c7a', sh: 'rgba(110,88,80,0.24)' },
-        null,
-        103, 1.0
-      );
-
-      /* --- Layer 2: Ruffled sweeping outer skirt petals --- */
-      drawCupPetal(
-        [-14, 24], [-68, 22], [-86, -12], [-50, -30], [-30, -30], [-12, -2],
-        { x0: -78, y0: -18, x1: -16, y1: 16, l: '#ece7dd', m: '#d6cbc0', b: '#9f8b81', sh: 'rgba(98,104,116,0.3)' },
-        { x: -38, y: 2, w: 32, h: 24, ang: 0.24, spacing: 3.1, alpha: 0.26 },
-        201, 1.22
-      );
-      drawCupPetal(
-        [18, 24], [68, 16], [84, -18], [54, -36], [32, -30], [14, -4],
-        { x0: 76, y0: -26, x1: 18, y1: 18, l: '#f6edd9', m: '#e2cfb4', b: '#a8856d', sh: 'rgba(128,84,62,0.28)' },
-        { x: 42, y: -2, w: 30, h: 26, ang: -0.42, spacing: 3.2, alpha: 0.24 },
-        202, 1.22
-      );
-
-      /* --- Layer 3: Sculpted inner spiral heart (warm sepia-blush hollow) --- */
-      g.save();
-      const throat = g.createRadialGradient(2, -16, 2, 2, -14, 31);
-      throat.addColorStop(0, '#856452');
-      throat.addColorStop(0.55, '#bd9f89');
-      throat.addColorStop(1, '#e0d2bf');
-      g.fillStyle = throat;
-      g.beginPath();
-      g.ellipse(2, -16, 30, 24, 0.08, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-
-      const spiralPetals = [
-        { p0: [-20, -14], c1: [-16, -40], c2: [20, -40], p1: [22, -14], c3: [8, -30], c4: [-6, -30], l: '#f6eee0', m: '#e2d0b7', b: '#a6856d', s: 301 },
-        { p0: [-11, -22], c1: [-2, -34], c2: [16, -28], p1: [11, -10], c3: [2, -21], c4: [-4, -23], l: '#f8f0df', m: '#dfc9ae', b: '#9c785f', s: 302 },
-        { p0: [-16, -6], c1: [-26, -26], c2: [4, -36], p1: [14, -17], c3: [0, -14], c4: [-9, -10], l: '#f1e7d5', m: '#d9c4aa', b: '#9d7c65', s: 303 },
-        { p0: [-26, -2], c1: [-38, -34], c2: [-6, -46], p1: [7, -24], c3: [-2, -2], c4: [-14, 8], l: '#eee5d8', m: '#d7c8b6', b: '#9d816f', s: 304 },
-        { p0: [26, -4], c1: [38, -36], c2: [8, -46], p1: [-8, -22], c3: [0, 0], c4: [16, 10], l: '#f6edd9', m: '#e1ccb1', b: '#a17f67', s: 305 },
-        { p0: [-7, -9], c1: [-2, -19], c2: [11, -19], p1: [8, -7], c3: [3, -13], c4: [-1, -13], l: '#f9f2e1', m: '#e1ccb0', b: '#8b6852', s: 306 }
-      ];
-      for (const sp of spiralPetals) {
-        drawCupPetal(
-          sp.p0, sp.c1, sp.c2, sp.p1, sp.c3, sp.c4,
-          { x0: 0, y0: -40, x1: 2, y1: -6, l: sp.l, m: sp.m, b: sp.b, sh: 'rgba(102,74,58,0.24)' },
-          null,
-          sp.s,
-          0.98
-        );
-      }
-
-      /* --- Layer 4: Broad cupped front petals lowered slightly so the spiral heart breathes --- */
-      drawCupPetal(
-        [-48, 0], [-52, -20], [-20, -20], [4, -4], [-2, 30], [-38, 28],
-        { x0: -32, y0: -18, x1: -10, y1: 30, l: '#f3ece0', m: '#ded2c1', b: '#ab9585', sh: 'rgba(98,100,112,0.26)' },
-        { x: -20, y: 15, w: 32, h: 19, ang: -0.18, spacing: 3.1, alpha: 0.24 },
-        401, 1.05
-      );
-      drawCupPetal(
-        [50, -2], [52, -24], [14, -22], [-6, -2], [0, 32], [38, 28],
-        { x0: 34, y0: -18, x1: 12, y1: 30, l: '#f8efde', m: '#e5d3b8', b: '#b08d74', sh: 'rgba(130,84,60,0.24)' },
-        { x: 22, y: 15, w: 30, h: 19, ang: 0.22, spacing: 3.1, alpha: 0.22 },
-        402, 1.05
-      );
-
-      /* --- Layer 5: Flared curling lower apron petals --- */
-      drawCupPetal(
-        [-32, 12], [-66, 20], [-74, 46], [-32, 42], [-10, 40], [-6, 16],
-        { x0: -58, y0: 26, x1: -12, y1: 26, l: '#eee6da', m: '#d4c8ba', b: '#9c877a', sh: 'rgba(88,92,102,0.34)' },
-        { x: -34, y: 31, w: 34, h: 15, ang: 0.14, spacing: 2.8, alpha: 0.32 },
-        501, 1.2
-      );
-      drawCupPetal(
-        [32, 12], [66, 16], [72, 40], [32, 40], [8, 40], [4, 16],
-        { x0: 56, y0: 24, x1: 12, y1: 26, l: '#f5ebd6', m: '#dbc5a9', b: '#9d7a62', sh: 'rgba(122,80,58,0.32)' },
-        { x: 32, y: 30, w: 34, h: 15, ang: -0.15, spacing: 2.8, alpha: 0.29 },
-        502, 1.2
-      );
-      drawCupPetal(
-        [-24, 18], [-32, 38], [28, 42], [28, 18], [12, 48], [-10, 48],
-        { x0: 0, y0: 18, x1: 0, y1: 46, l: '#f2e8d6', m: '#d7c6b0', b: '#997e6d', sh: 'rgba(84,64,56,0.3)' },
-        { x: 0, y: 36, w: 38, h: 14, ang: 0.04, spacing: 2.9, alpha: 0.28 },
-        503, 1.26
-      );
-
-      /* Softly shaded open rose heart swirl peeking clearly above front cup */
-      g.save();
-      g.strokeStyle = 'rgba(116, 86, 68, 0.56)';
-      g.lineWidth = 1.15;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(-4, -16);
-      g.bezierCurveTo(-11, -24, 4, -31, 12, -22);
-      g.bezierCurveTo(18, -14, 6, -5, -8, -10);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(0, -19);
-      g.bezierCurveTo(-4, -23, 3, -26, 6, -21);
-      g.stroke();
-      g.restore();
-
-      /* Delicate curling olive-charcoal calyx sepals underneath the bloom */
-      const sepals = [
-        [[-8, 38], [-28, 56], [-48, 52], [-20, 42], [-4, 44]],
-        [[8, 38], [28, 56], [50, 48], [21, 41], [5, 44]],
-        [[-3, 40], [-10, 64], [-2, 72], [4, 58], [4, 42]]
-      ];
-      for (let i = 0; i < sepals.length; i++) {
-        const sp = sepals[i];
-        g.save();
-        g.beginPath();
-        g.moveTo(sp[0][0], sp[0][1]);
-        g.quadraticCurveTo(sp[1][0], sp[1][1], sp[2][0], sp[2][1]);
-        g.quadraticCurveTo(sp[3][0], sp[3][1], sp[4][0], sp[4][1]);
-        g.closePath();
-        const sg = g.createLinearGradient(sp[0][0], sp[0][1], sp[2][0], sp[2][1]);
-        sg.addColorStop(0, '#3a492e');
-        sg.addColorStop(1, '#1a2316');
-        g.fillStyle = sg;
-        g.fill();
-        g.restore();
-        inkPolyline(g, sp, { color: '#15120f', width: 1.0, alpha: 0.92, jitter: 0.42, seed: 600 + i, closed: true, echo: false });
-      }
-
-      /* Plump rose hip receptacle directly under the calyx */
-      const hip = [[-9, 40], [-11, 52], [-4, 63], [4, 63], [11, 52], [9, 40]];
-      g.save();
-      g.beginPath();
-      g.moveTo(hip[0][0], hip[0][1]);
-      for (let i = 1; i < hip.length; i++) g.lineTo(hip[i][0], hip[i][1]);
-      g.closePath();
-      const hg = g.createLinearGradient(-10, 42, 10, 58);
-      hg.addColorStop(0, '#495838');
-      hg.addColorStop(0.55, '#2f3c25');
-      hg.addColorStop(1, '#192116');
-      g.fillStyle = hg;
-      g.fill();
-      g.restore();
-      inkPolyline(g, hip, { color: '#15120f', width: 1.05, alpha: 0.9, jitter: 0.35, seed: 615, closed: true, echo: false });
-
-      g.restore();
-      return c;
-    };
-
-    /* Individual sculpted falling/resting ivory petal sprites (smooth romantic curves) */
-    const buildPetalSprite = (variant, underside) => {
-      const sz = 48;
-      const c = document.createElement('canvas');
-      c.width = c.height = sz * 2;
-      const g = c.getContext('2d');
-      g.scale(2, 2);
-      g.translate(sz / 2, sz / 2);
-
-      const pathFn = (ctx2) => {
-        ctx2.beginPath();
-        if (variant === 0) {
-          ctx2.moveTo(-1, 13);
-          ctx2.bezierCurveTo(-15, 9, -18, -5, -7, -13);
-          ctx2.bezierCurveTo(-2, -16, 4, -12, 8, -13);
-          ctx2.bezierCurveTo(18, -9, 16, 7, -1, 13);
-        } else {
-          ctx2.moveTo(0, 14);
-          ctx2.bezierCurveTo(-15, 8, -14, -9, -3, -14);
-          ctx2.bezierCurveTo(6, -16, 17, -6, 13, 6);
-          ctx2.bezierCurveTo(9, 12, 4, 13, 0, 14);
-        }
-        ctx2.closePath();
-      };
-
-      drawWatercolorPetal(g, pathFn, {
-        x0: -6, y0: -13, x1: 2, y1: 13,
-        cLight: underside ? '#dcd4c9' : '#f4ebdb',
-        cMid: underside ? '#c6b8ac' : '#e3d4be',
-        cBase: underside ? '#968278' : '#b29782',
-        cEdgeShadow: underside ? 'rgba(92,86,98,0.28)' : 'rgba(128,94,76,0.2)',
-        outlinePts: null,
-        seed: 700 + variant * 17 + (underside ? 5 : 0),
-        width: 0.85
-      });
-      return c;
-    };
-
-    /* Smooth flat-lying rose petal resting on wood/parchment (no jagged vertical squash) */
-    const drawRestingPetal = (g, sp, alpha) => {
-      g.save();
-      g.translate(sp.x, sp.y);
-      g.rotate(sp.rot);
-      const w = 16 * sp.scale;
-      const h = 7.4 * sp.scale;
-
-      /* Soft ground shadow tucked tightly beneath resting petal */
-      const sh = g.createRadialGradient(0, h * 0.42, 1, 0, h * 0.42, w * 1.15);
-      sh.addColorStop(0, `rgba(9, 5, 10, ${0.46 * alpha})`);
-      sh.addColorStop(1, 'rgba(9, 5, 10, 0)');
-      g.fillStyle = sh;
-      g.beginPath();
-      g.ellipse(0, h * 0.42, w * 1.12, h * 0.9, 0, 0, Math.PI * 2);
-      g.fill();
-
-      /* Cupped curved rose petal lying gently on its back */
-      g.globalAlpha = alpha;
-      g.beginPath();
-      g.moveTo(-w, h * 0.1);
-      g.bezierCurveTo(-w * 0.72, -h * 0.95, w * 0.25, -h * 1.05, w * 0.98, -h * 0.18);
-      g.bezierCurveTo(w * 0.78, h * 0.78, -w * 0.35, h * 1.05, -w, h * 0.1);
-      g.closePath();
-
-      const pg = g.createLinearGradient(-w, -h, w, h);
-      if (sp.flip) {
-        pg.addColorStop(0, '#cfc3b6');
-        pg.addColorStop(0.55, '#e2d7c8');
-        pg.addColorStop(1, '#9e887b');
-      } else {
-        pg.addColorStop(0, '#efe6d5');
-        pg.addColorStop(0.62, '#dcd0bd');
-        pg.addColorStop(1, '#a98d7a');
-      }
-      g.fillStyle = pg;
-      g.fill();
-
-      /* Soft upward curled rim highlight */
-      g.strokeStyle = 'rgba(255, 250, 238, 0.45)';
-      g.lineWidth = 1.0;
-      g.beginPath();
-      g.moveTo(-w * 0.8, -h * 0.05);
-      g.quadraticCurveTo(0, -h * 0.88, w * 0.72, -h * 0.25);
-      g.stroke();
-
-      /* Subtle sepia ink contour */
-      g.strokeStyle = 'rgba(38, 26, 22, 0.62)';
-      g.lineWidth = 0.8;
-      g.beginPath();
-      g.moveTo(-w, h * 0.1);
-      g.bezierCurveTo(-w * 0.72, -h * 0.95, w * 0.25, -h * 1.05, w * 0.98, -h * 0.18);
-      g.bezierCurveTo(w * 0.78, h * 0.78, -w * 0.35, h * 1.05, -w, h * 0.1);
-      g.stroke();
-      g.restore();
-    };
-
-    /* ---------------- Scene State ---------------- */
-    const grainCanvas = buildGrainPattern();
-    const moonSprite = buildMoonSprite();
-    const roseBloomSprite = buildRoseBloomSprite();
-    const petalSprites = [
-      [buildPetalSprite(0, false), buildPetalSprite(0, true)],
-      [buildPetalSprite(1, false), buildPetalSprite(1, true)]
-    ];
-
-    let W = 0, H = 0, L = null;
-    let wallLayer = null, tableLayer = null, grainPattern = null;
-    let petals = [], settledPetals = [], dust = [], smoke = [], clouds = [];
-    let nextPetalAt = 1.4;
-    let startTime = 0, lastNow = 0, rafId = null, rzTimer = null, alive = true;
-
-    /* ---------------- Responsive Layout Geometry ---------------- */
-    const computeLayout = (w, h) => {
-      const portrait = w < h * 0.85;
-      const s = portrait
-        ? clamp(Math.min(w / 520, h / 900), 0.62, 1.05)
-        : clamp(Math.min(w / 1280, h / 800), 0.68, 1.32);
-
-      const tableBackY = portrait ? h * 0.67 : h * 0.59;
-      const winH = portrait ? Math.min(h * 0.25, 250) : Math.min(h * 0.37, 360);
-      const winW = portrait ? Math.min(w * 0.44, winH * 0.82) : Math.min(w * 0.215, winH * 0.72);
-      const winX = portrait ? w * 0.1 : Math.max(w * 0.19, w * 0.33 - winW * 0.5);
-      const winY = portrait ? h * 0.08 : h * 0.13;
-
-      const vaseX = portrait ? w * 0.68 : w * 0.742;
-      const vaseY = portrait ? h * 0.805 : h * 0.785;
-
-      const pagesX = portrait ? w * 0.31 : w * 0.445;
-      const pagesY = portrait ? h * 0.79 : h * 0.745;
-
-      const candleX = portrait ? w * 0.885 : w * 0.905;
-      const candleY = portrait ? h * 0.735 : h * 0.685;
-
-      /* Rose anchor at mouth of vase */
-      const vaseH = 128 * s;
-      const neckR = 16 * s;
-      const baseR = 51 * s;
-      const mouthY = vaseY - vaseH;
-      const roseHeadRelX = -22 * s;
-      const roseHeadRelY = -104 * s;
-
-      return {
-        portrait, s, tableBackY,
-        winX, winY, winW, winH,
-        vaseX, vaseY, vaseH, neckR, baseR, mouthY,
-        roseHeadRelX, roseHeadRelY,
-        pagesX, pagesY,
-        candleX, candleY,
-        flameBaseY: candleY - 46 * s
-      };
-    };
-
-    /* ---------------- Pre-baked Painterly Wall Layer (4.09.20 PM.jpeg) ---------------- */
-    const bakeWall = () => {
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(W * DPR);
-      c.height = Math.ceil(H * DPR);
-      const g = c.getContext('2d');
-      g.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const rng = makeRng(409200);
-
-      /* Deep dusky aubergine-plum gouache base */
-      const bg = g.createRadialGradient(
-        L.winX + L.winW * 0.6, L.winY + L.winH * 0.5, 20,
-        W * 0.5, H * 0.42, Math.max(W, H) * 0.85
-      );
-      bg.addColorStop(0, '#44304e');
-      bg.addColorStop(0.42, '#2d1e36');
-      bg.addColorStop(0.78, '#1e1325');
-      bg.addColorStop(1, '#110b15');
-      g.fillStyle = bg;
-      g.fillRect(0, 0, W, H);
-
-      /* Broad organic blended gouache clouds matching 4.09.20 PM.jpeg */
-      const plumWashed = [
-        [82, 54, 92, 0.11],
-        [56, 35, 68, 0.14],
-        [36, 22, 46, 0.18],
-        [98, 66, 108, 0.08],
-        [24, 14, 32, 0.2],
-        [68, 48, 82, 0.1]
-      ];
-      g.save();
-      for (let i = 0; i < 82; i++) {
-        const bx = rng() * W;
-        const by = rng() * (L.tableBackY + 40);
-        const br = 70 + rng() * 190;
-        const p = plumWashed[(rng() * plumWashed.length) | 0];
-        const wg = g.createRadialGradient(bx, by, 8, bx, by, br);
-        wg.addColorStop(0, `rgba(${p[0]}, ${p[1]}, ${p[2]}, ${p[3]})`);
-        wg.addColorStop(1, `rgba(${p[0]}, ${p[1]}, ${p[2]}, 0)`);
-        g.fillStyle = wg;
-        g.save();
-        g.translate(bx, by);
-        g.rotate(-0.6 + (rng() - 0.5) * 0.9);
-        g.scale(1.5 + rng() * 0.7, 0.65 + rng() * 0.35);
-        g.beginPath();
-        g.arc(0, 0, br, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
-      g.restore();
-
-      /* Subtle cool-sage moonlight wash grazing the plaster wall around the window */
-      const moonWall = g.createRadialGradient(
-        L.winX + L.winW * 0.55, L.winY + L.winH * 0.55, L.winW * 0.15,
-        L.winX + L.winW * 0.65, L.winY + L.winH * 0.55, L.winW * 1.65
-      );
-      moonWall.addColorStop(0, 'rgba(154, 172, 168, 0.16)');
-      moonWall.addColorStop(0.55, 'rgba(98, 96, 118, 0.06)');
-      moonWall.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      g.fillStyle = moonWall;
-      g.fillRect(0, 0, W, H);
-
-      /* Subtle plaster baseboard/dado shadow just above the table */
-      const baseShadow = g.createLinearGradient(0, L.tableBackY - 70, 0, L.tableBackY + 12);
-      baseShadow.addColorStop(0, 'rgba(12, 7, 15, 0)');
-      baseShadow.addColorStop(1, 'rgba(9, 5, 12, 0.65)');
-      g.fillStyle = baseShadow;
-      g.fillRect(0, L.tableBackY - 70, W, 82);
-
-      /* Soft lower floor dark under the left side of the table */
-      g.fillStyle = '#0f0913';
-      g.fillRect(0, L.tableBackY, W, H - L.tableBackY);
-
-      return c;
-    };
-
-    /* ---------------- Pre-baked Perspective Wooden Table ---------------- */
-    const bakeTable = () => {
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(W * DPR);
-      c.height = Math.ceil(H * DPR);
-      const g = c.getContext('2d');
-      g.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const rng = makeRng(34446);
-      const ty = L.tableBackY;
-
-      /* Subtle oblique table trapezoid matching Sketch 2 */
-      const backLeft = L.portrait ? -20 : W * 0.07;
-      const backRight = W + 24;
-      const frontLeft = L.portrait ? -30 : -W * 0.09;
-      const frontRight = W + 40;
-      const tableBottom = H + 20;
-
-      const tableShape = [
-        [backLeft, ty],
-        [backRight, ty],
-        [frontRight, tableBottom],
-        [frontLeft, tableBottom]
-      ];
-
-      g.save();
-      g.beginPath();
-      g.moveTo(tableShape[0][0], tableShape[0][1]);
-      for (let i = 1; i < tableShape.length; i++) g.lineTo(tableShape[i][0], tableShape[i][1]);
-      g.closePath();
-      g.clip();
-
-      /* Aged walnut & sepia gouache base */
-      const wg = g.createLinearGradient(0, ty, 0, H);
-      wg.addColorStop(0, '#1f1617');
-      wg.addColorStop(0.28, '#2d201c');
-      wg.addColorStop(0.7, '#221716');
-      wg.addColorStop(1, '#120b0c');
-      g.fillStyle = wg;
-      g.fillRect(0, ty, W, H - ty);
-
-      /* Painterly plank brushstrokes running perspective-wise */
-      for (let i = 0; i < 95; i++) {
-        const y = ty + Math.pow(rng(), 0.85) * (H - ty + 20);
-        const x0 = rng() * W - 80;
-        const len = 100 + rng() * 340;
-        g.strokeStyle = rng() < 0.48
-          ? `rgba(74, 52, 41, ${0.08 + rng() * 0.12})`
-          : `rgba(18, 12, 12, ${0.12 + rng() * 0.16})`;
-        g.lineWidth = 4 + rng() * 18;
-        g.beginPath();
-        g.moveTo(x0, y);
-        g.bezierCurveTo(x0 + len * 0.3, y + (rng() - 0.5) * 4, x0 + len * 0.7, y + (rng() - 0.5) * 4, x0 + len, y + (rng() - 0.5) * 3);
-        g.stroke();
-      }
-
-      /* Plank seam lines converging gently */
-      const seams = [0.16, 0.36, 0.62, 0.88];
-      for (const frac of seams) {
-        const sy = lerp(ty, H, frac);
-        inkPolyline(g, [[frontLeft, sy + 2], [W * 0.5, sy - 1], [frontRight, sy + 3]], {
-          color: '#120b0b', width: 1.2 + frac * 0.7, alpha: 0.42, jitter: 0.9, seed: (frac * 1000) | 0, echo: false
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(tris), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+      const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
+      const fill = () => gl.drawElements(gl.TRIANGLES, tris.length, gl.UNSIGNED_SHORT, 0);
+
+      /* ---- size of the canvas, and everything that depends on it ---- */
+      const fbo = gl.createFramebuffer();
+      let targets = [], scene = null, verse = null, verseTex = null, petals = null, quality = 1, cloth = null, woven = 0, weave = 1;
+      const resize = () => {
+        const w = root.clientWidth, h = root.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2) * quality;
+        const fit = Math.min(1, Math.sqrt(3.2e6 / (w * h * dpr * dpr)));
+        cv.width = Math.max(1, Math.round(w * dpr * fit));
+        cv.height = Math.max(1, Math.round(h * dpr * fit));
+
+        targets.forEach((t) => gl.deleteTexture(t));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        targets = [0, 1].map((i) => {
+          const t = gl.createTexture();
+          bind(0, t);
+          gl.texStorage2D(gl.TEXTURE_2D, i ? 1 : Math.floor(Math.log2(Math.max(cv.width, cv.height))) + 1, gl.RGBA8, cv.width, cv.height);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, i ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+          return t;
         });
-      }
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
 
-      /* Subtle fine wood-grain hairline streaks */
-      g.strokeStyle = 'rgba(18, 12, 10, 0.25)';
-      g.lineWidth = 0.85;
-      for (let i = 0; i < 42; i++) {
-        const y = ty + rng() * (H - ty);
-        const x = rng() * W * 0.8;
-        const len = 60 + rng() * 220;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.quadraticCurveTo(x + len * 0.5, y + (rng() - 0.5) * 6, x + len, y + (rng() - 0.5) * 3);
-        g.stroke();
-      }
+        scene = compose(w / h);
+        const [vx, vy, , vh] = scene.view;
+        verse = writeOut(scene.words);
+        if (verseTex) gl.deleteTexture(verseTex);
+        verseTex = texture(gl, inkCanvas(verse, cv.height / vh));
+        const thread = Math.max(4, Math.round(3.1 * dpr * fit * 4) / 4);
+        if (thread !== woven) {
+          if (cloth) gl.deleteTexture(cloth);
+          cloth = texture(gl, linen(thread), { wrapX: gl.REPEAT, wrapY: gl.REPEAT });
+          woven = thread;
+        }
+        weave = smooth(20, 9, thread * vh / cv.height);              // a coarse picture cannot hold the threads, so they fade
+        const [rx, ry, rs] = scene.rose;
+        petals = makePetals([Math.max(1490, (vx + 70 - rx) / rs), 1965, Math.min(1470, (vy + vh - ry) / rs - 55)]);       // left of the flask, clear of the switcher
+      };
 
-      /* Faint dried inkwell ring stain beside the inkwell position */
-      const ix = L.pagesX + 124 * L.s;
-      const iy = L.pagesY - 12 * L.s;
-      g.strokeStyle = 'rgba(10, 8, 10, 0.32)';
-      g.lineWidth = 2.1;
-      g.beginPath();
-      g.ellipse(ix - 22 * L.s, iy + 24 * L.s, 17 * L.s, 7.5 * L.s, -0.06, 0, Math.PI * 2);
-      g.stroke();
-
-      /* Back table edge soft lip highlight (catches moonlight & candle glow) */
-      const lip = g.createLinearGradient(0, ty, 0, ty + 14);
-      lip.addColorStop(0, 'rgba(196, 184, 168, 0.14)');
-      lip.addColorStop(1, 'rgba(196, 184, 168, 0)');
-      g.fillStyle = lip;
-      g.fillRect(backLeft, ty, backRight - backLeft, 14);
-
-      g.restore();
-
-      /* Hand-inked table perspective edges */
-      inkPolyline(g, [[backLeft, ty], [W * 0.45, ty - 1], [backRight, ty + 1]], {
-        color: '#120b0c', width: 2.1, alpha: 0.78, jitter: 0.9, seed: 3001
-      });
-      if (!L.portrait) {
-        inkPolyline(g, [[backLeft, ty], [frontLeft, tableBottom]], {
-          color: '#120b0c', width: 2.2, alpha: 0.85, jitter: 1.1, seed: 3002
+      const draw = (name, place, o = {}) => {
+        bind(0, o.tex || tex[name]);
+        layer.set({
+          uRect: o.rect || RECT[name], uCrop: o.crop || [0, 0, 1, 1], uPlace: place, uMotion: o.motion || 0, uLean: o.lean || [0, 0],
+          uKind: o.kind || [0, 0, 1], uInk: [o.gain || 1, o.alpha === undefined ? 1 : o.alpha], uBlur: o.blur || 0,
+          uPetal: o.petal || [0, 0, 0], uPose: o.pose || [1, 0, 0, 0, 1, 0, 0, 0, 1]
         });
-        /* Soft cast thickness on visible left edge */
-        g.fillStyle = 'rgba(9, 5, 10, 0.58)';
-        g.beginPath();
-        g.moveTo(backLeft, ty);
-        g.lineTo(backLeft - 14, ty + 16);
-        g.lineTo(frontLeft - 18, tableBottom);
-        g.lineTo(frontLeft, tableBottom);
-        g.closePath();
-        g.fill();
-      }
-      return c;
-    };
+        fill();
+      };
 
-    /* ---------------- Atmospheric Particles Setup ---------------- */
-    const initParticles = () => {
-      const rng = makeRng(1943);
-      clouds = [];
-      for (let i = 0; i < 6; i++) {
-        clouds.push({
-          x: rng() * 1.4 - 0.2,
-          y: 0.12 + rng() * 0.58,
-          rx: 0.28 + rng() * 0.32,
-          ry: 0.08 + rng() * 0.12,
-          speed: 0.008 + rng() * 0.014,
-          alpha: 0.14 + rng() * 0.18
+      const drawPetal = (p, at) => {
+        const own = p.face < 0;
+        const size = (own ? RECT.loose.slice(2) : [204 * p.size, 204 * p.size]).map((v) => v * at.near);
+        const look = {
+          tex: own ? tex.loose : tex.petals,
+          crop: own ? [0, 0, 1, 1] : [(p.face % 3) / 3, Math.floor(p.face / 3) / 3, 1 / 3, 1 / 3],
+          rect: [0, 0, ...size], motion: 4, pose: pose(at.turn, at.pitch, at.roll)
+        };
+        if (at.height < 300) {                                       // its shadow comes up to meet it
+          const near = 1 - at.height / 300;
+          draw('petals', scene.rose, { ...look, petal: [at.at[0] - 16 - at.height * 0.5, p.land[1] + 11, at.curl], pose: pose(at.turn, 1.12, 0), blur: 1.6 + at.height / 75, alpha: 0.72 * near * near * at.alpha });
+        }
+        draw('petals', scene.rose, { ...look, petal: [...at.at, at.curl], alpha: at.alpha, gain: own ? 1 : mix(0.8, 0.98, smooth(1500, 2200, at.at[0])) });
+      };
+
+      const render = (t) => {
+        const air = airAt(t);
+        const [vx, , vw] = scene.view, { rose, window: win, moon } = scene;
+        const dusk = STILL ? 1 : smooth(0, 2.6, t), lit = STILL ? 1 : smooth(0.7, 4.4, t);
+        const drift = 250 + t * 6.5;
+        const moonlight = 1 - 0.62 * smooth(0.04, 0.8, cover(moon[0] + drift));
+        const flame = [scene.candle[0] + air.flameX, scene.candle[1] + air.flameY, air.flame * lit];
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, cv.width, cv.height);
+        const shared = { uView: scene.view, uSway: [air.lean, air.nod], uAir: [t, air.curtain, air.pages], uTex: 0 };
+
+        layer.use(shared);
+        const wide = (r, [x, y, s]) => [(vx - x) / s, r[1], vw / s, r[3]];       // runs the full width, whatever it is
+        const wallRect = wide(RECT.wall, scene.wall);
+        draw('wall', scene.wall, { rect: wallRect, crop: [wallRect[0] / RECT.wall[2], 0, wallRect[2] / RECT.wall[2], 1], kind: [1, 0, 0] });
+
+        words.use({ ...shared, uCloth: 1, uRect: verse.rect, uCrop: [0, 0, 1, 1], uPlace: [0, 0, 1], uMotion: 0, uLean: [0, 0], uPen: STILL ? 2 : (t - 2.4) / verse.seconds });
+        bind(1, cloth);
+        bind(0, verseTex);
+        fill();
+
+        sky.use({ ...shared, uMoonTex: 1, uClouds: 2, uRect: RECT.sky, uCrop: [0, 0, 1, 1], uPlace: win, uMotion: 0, uLean: [0, 0], uMoon: moon, uDrift: drift, uMoonlight: moonlight });
+        bind(1, tex.moon);
+        bind(2, tex.clouds);
+        bind(0, tex.sky);
+        fill();
+
+        layer.use(shared);
+        draw('window', win, { gain: 0.64 });
+        draw('curtain', win, { motion: 1, gain: 0.9 });
+        const woodRect = wide(RECT.wood, scene.wood);
+        draw('wood', scene.wood, { rect: woodRect, crop: [woodRect[0] / RECT.wood[2], 0, woodRect[2] / RECT.wood[2], 1], kind: [0, 0, 0] });
+        draw('desk', scene.desk, { motion: 3, gain: 0.66 });
+        const slide = (flame[0] - scene.candle[0]) / 1000;
+        draw('shadow', rose, { blur: 0.01, alpha: 0.92 * clamp(flame[2]), lean: [-slide * 0.9, (flame[1] - scene.candle[1]) / 1000 * 0.7] });
+        draw('glass', rose);
+        draw('rest', rose, { gain: 0.95 });
+
+        const shed = petals(STILL ? 0 : t).map((p) => [p, posePetal(p, STILL ? 0 : t, air)]);
+        shed.filter(([, at]) => at.behind).forEach((s) => drawPetal(...s));
+        draw('rose', rose, { motion: 2, gain: 0.94 });
+        shed.filter(([, at]) => !at.behind).sort((a, b) => a[0].land[1] - b[0].land[1]).forEach((s) => drawPetal(...s));
+
+        bind(0, targets[0]);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, cv.width, cv.height);
+        light.use({
+          uView: scene.view, uSway: [air.lean, air.nod], uPaint: 0, uKinds: 1, uRose: 2, uCloth: 3, uRoseRect: RECT.rose, uPlace: rose,
+          uCandle: flame, uReach: scene.reach, uSize: [cv.width, cv.height], uTable: scene.table,
+          uWindow: [win[0] + 520 * win[2], 760 * win[2]], uMoonlight: moonlight, uFade: dusk, uWeave: weave
         });
-      }
-
-      dust = [];
-      const dustCount = L.portrait ? 24 : 38;
-      for (let i = 0; i < dustCount; i++) {
-        dust.push({
-          x: rng() * W,
-          y: rng() * (H * 0.88),
-          r: 0.8 + rng() * 1.8,
-          vx: 3 + rng() * 8,
-          vy: -2 + rng() * 6,
-          ph: rng() * Math.PI * 2,
-          a: 0.2 + rng() * 0.5
-        });
-      }
-
-      smoke = [];
-
-      /* Pre-settled fallen rose petals resting softly around the vase & parchment */
-      settledPetals = [
-        { x: L.vaseX - 78 * L.s, y: L.vaseY + 14 * L.s, rot: -0.45, scale: 0.92 * L.s, flip: 0, v: 0, alpha: 0.92, born: -999 },
-        { x: L.vaseX - 38 * L.s, y: L.vaseY + 28 * L.s, rot: 0.62, scale: 0.86 * L.s, flip: 1, v: 1, alpha: 0.88, born: -999 },
-        { x: L.pagesX + 44 * L.s, y: L.pagesY + 42 * L.s, rot: -0.82, scale: 0.8 * L.s, flip: 0, v: 1, alpha: 0.85, born: -999 },
-        { x: L.vaseX + 56 * L.s, y: L.vaseY + 18 * L.s, rot: 0.3, scale: 0.82 * L.s, flip: 0, v: 0, alpha: 0.86, born: -999 }
-      ];
-      petals = [];
-      nextPetalAt = CALM ? Infinity : 1.4;
-    };
-
-    /* ---------------- Shared Wind Physics ---------------- */
-    const getWind = (t) => {
-      if (CALM) return { gust: 0.32, sway: 0.08, flicker: 0.92 };
-      const swell = 0.28 + 0.2 * Math.sin(t * 0.37) + 0.1 * Math.sin(t * 0.17 + 1.2);
-      const wave = Math.sin(t * 0.34 + 0.5);
-      const gustPulse = Math.pow(Math.max(0, wave), 3.0) * 0.78;
-      const micro = 0.07 * Math.sin(t * 2.1) + 0.04 * Math.sin(t * 3.7 + 0.8);
-      const gust = clamp(swell + gustPulse + micro * (0.6 + gustPulse), 0.06, 1.15);
-      const sway = Math.sin(t * 0.68) * 0.35 + gustPulse * 0.95;
-      const flicker = clamp(0.86 + Math.sin(t * 4.9) * 0.04 + Math.sin(t * 9.3 + 1.4) * 0.03 - gustPulse * 0.16 + Math.sin(t * 14.1) * gustPulse * 0.09, 0.58, 1.06);
-      return { gust, sway, flicker };
-    };
-
-    /* ---------------- Drawing Layers ---------------- */
-    const drawWindowAndSky = (t, wind) => {
-      const { winX, winY, winW, winH } = L;
-
-      /* Deep recessed exterior sky */
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(winX, winY, winW, winH);
-      ctx.clip();
-
-      /* Grimshaw nocturnal green-slate-indigo sky (4.09.20 PM(1) & (2)) */
-      const sky = ctx.createLinearGradient(winX, winY, winX, winY + winH);
-      sky.addColorStop(0, '#0f171d');
-      sky.addColorStop(0.45, '#1d2d31');
-      sky.addColorStop(0.85, '#314445');
-      sky.addColorStop(1, '#263335');
-      ctx.fillStyle = sky;
-      ctx.fillRect(winX, winY, winW, winH);
-
-      /* Full moon nestled in upper-left glass area */
-      const moonX = winX + winW * 0.36;
-      const moonY = winY + winH * 0.27;
-      const moonSize = Math.min(winW, winH) * 0.78;
-      ctx.drawImage(moonSprite, moonX - moonSize / 2, moonY - moonSize / 2, moonSize, moonSize);
-
-      /* Slow drifting translucent night haze / clouds across moon */
-      let moonVeil = 0;
-      for (const cl of clouds) {
-        const cxNorm = ((cl.x + t * cl.speed) % 1.65) - 0.32;
-        const cx = winX + cxNorm * winW;
-        const cy = winY + cl.y * winH;
-        const rx = cl.rx * winW;
-        const ry = cl.ry * winH;
-        const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
-        cg.addColorStop(0, `rgba(40, 56, 60, ${cl.alpha})`);
-        cg.addColorStop(0.6, `rgba(26, 36, 42, ${cl.alpha * 0.5})`);
-        cg.addColorStop(1, 'rgba(20, 28, 34, 0)');
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        const dist = Math.hypot((cx - moonX) / rx, (cy - moonY) / (ry * 1.4));
-        if (dist < 1) moonVeil += (1 - dist) * cl.alpha;
-      }
-
-      /* Faint bare tree twigs in bottom-right corner outside glass */
-      const swayTwig = wind.sway * 3.2;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(13, 17, 20, 0.72)';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 2.1;
-      ctx.beginPath();
-      ctx.moveTo(winX + winW + 8, winY + winH * 0.74);
-      ctx.quadraticCurveTo(winX + winW * 0.72, winY + winH * 0.66, winX + winW * 0.48 + swayTwig, winY + winH * 0.57 - swayTwig * 0.25);
-      ctx.stroke();
-
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.moveTo(winX + winW * 0.76, winY + winH * 0.68);
-      ctx.quadraticCurveTo(winX + winW * 0.7 + swayTwig * 0.4, winY + winH * 0.55, winX + winW * 0.64 + swayTwig * 0.8, winY + winH * 0.46);
-      ctx.moveTo(winX + winW * 0.62, winY + winH * 0.62);
-      ctx.quadraticCurveTo(winX + winW * 0.56 + swayTwig * 0.5, winY + winH * 0.66, winX + winW * 0.44 + swayTwig * 0.9, winY + winH * 0.69);
-      ctx.stroke();
-      ctx.restore();
-
-      /* Misty glass sheen */
-      const glassSheen = ctx.createLinearGradient(winX, winY, winX + winW, winY + winH);
-      glassSheen.addColorStop(0, 'rgba(195, 212, 204, 0.08)');
-      glassSheen.addColorStop(0.5, 'rgba(120, 142, 144, 0.02)');
-      glassSheen.addColorStop(1, 'rgba(18, 22, 28, 0.14)');
-      ctx.fillStyle = glassSheen;
-      ctx.fillRect(winX, winY, winW, winH);
-
-      /* Wooden mullions (2 cols × 3 rows for tall poetic casement) */
-      ctx.fillStyle = '#191115';
-      const mullW = Math.max(5, winW * 0.032);
-      ctx.fillRect(winX + winW * 0.5 - mullW * 0.5, winY, mullW, winH);
-      ctx.fillRect(winX, winY + winH * 0.44 - mullW * 0.5, winW, mullW);
-      ctx.fillRect(winX, winY + winH * 0.74 - mullW * 0.5, winW, mullW * 0.85);
-
-      /* Delicate moonlit rim on inner mullion edges */
-      ctx.fillStyle = 'rgba(204, 216, 208, 0.2)';
-      ctx.fillRect(winX + winW * 0.5 - mullW * 0.5, winY, 1.1, winH);
-      ctx.fillRect(winX, winY + winH * 0.44 + mullW * 0.35, winW, 1.0);
-      ctx.restore();
-
-      /* Deep outer window frame & sill */
-      const framePad = Math.max(8, winW * 0.045);
-      ctx.fillStyle = '#171014';
-      ctx.fillRect(winX - framePad, winY - framePad, winW + framePad * 2, framePad);
-      ctx.fillRect(winX - framePad, winY, framePad, winH);
-      ctx.fillRect(winX + winW, winY, framePad, winH);
-      /* Projecting windowsill */
-      ctx.fillStyle = '#201619';
-      ctx.fillRect(winX - framePad * 1.55, winY + winH, winW + framePad * 3.1, framePad * 1.15);
-      ctx.fillStyle = 'rgba(196, 208, 200, 0.16)';
-      ctx.fillRect(winX - framePad * 1.45, winY + winH, winW + framePad * 2.9, 1.5);
-      inkPolyline(ctx, [
-        [winX - framePad, winY - framePad],
-        [winX + winW + framePad, winY - framePad],
-        [winX + winW + framePad, winY + winH],
-        [winX - framePad, winY + winH]
-      ], { color: '#0d080b', width: 1.5, alpha: 0.9, jitter: 0.7, seed: 4100, closed: true, echo: false });
-
-      /* Curtain rod with understated wrought finials */
-      const rodY = winY - framePad * 1.45;
-      const rodL = winX - framePad * 2.6;
-      const rodR = winX + winW + framePad * 2.6;
-      ctx.strokeStyle = '#140e12';
-      ctx.lineWidth = Math.max(2.6, 3.2 * L.s);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(rodL, rodY);
-      ctx.lineTo(rodR, rodY);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(198, 204, 194, 0.22)';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(rodL + 2, rodY - 1);
-      ctx.lineTo(rodR - 2, rodY - 1);
-      ctx.stroke();
-      ctx.fillStyle = '#1b1316';
-      ctx.beginPath();
-      ctx.arc(rodL - 2, rodY, 3.5 * L.s, 0, Math.PI * 2);
-      ctx.arc(rodR + 2, rodY, 3.5 * L.s, 0, Math.PI * 2);
-      ctx.fill();
-
-      return { moonPower: clamp(1 - moonVeil * 0.72, 0.55, 1), rodY, rodL, rodR };
-    };
-
-    /* Soft diagonal volumetric moonlight shaft falling onto the table & rose */
-    const drawMoonlightShaft = (moonPower, wind) => {
-      const { winX, winY, winW, winH, tableBackY } = L;
-      const swayShift = wind.gust * 14 * L.s;
-      const x1 = winX + winW * 0.08;
-      const x2 = winX + winW * 0.94;
-      const bx1 = x1 + winW * 0.32 + swayShift * 0.4;
-      const bx2 = Math.min(W * 0.85, x2 + winW * 1.65 + swayShift);
-      const beamBottom = Math.min(H * 0.94, tableBackY + H * 0.32);
-
-      /* Soft feathered volumetric moonlight cone (no sharp polygon edges) */
-      const cxBeam = (x1 + x2) * 0.5 + winW * 0.52 + swayShift * 0.55;
-      const cyBeam = (winY + beamBottom) * 0.52;
-      const rxBeam = winW * 1.45;
-      const ryBeam = (beamBottom - winY) * 0.68;
-
-      ctx.save();
-      ctx.save();
-      ctx.translate(cxBeam, cyBeam);
-      ctx.rotate(-0.46);
-      const beamGrad = ctx.createRadialGradient(0, -ryBeam * 0.25, winW * 0.12, 0, 0, Math.max(rxBeam, ryBeam));
-      beamGrad.addColorStop(0, `rgba(200, 216, 208, ${0.15 * moonPower})`);
-      beamGrad.addColorStop(0.42, `rgba(166, 186, 184, ${0.072 * moonPower})`);
-      beamGrad.addColorStop(0.76, `rgba(128, 148, 154, ${0.02 * moonPower})`);
-      beamGrad.addColorStop(1, 'rgba(110, 130, 138, 0)');
-      ctx.fillStyle = beamGrad;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rxBeam * 0.85, ryBeam * 1.15, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      /* Soft cool pool resting seamlessly on the wooden table */
-      const pool = ctx.createRadialGradient(
-        winX + winW * 0.88 + swayShift * 0.3, tableBackY + (H - tableBackY) * 0.32, 12,
-        winX + winW * 1.0, tableBackY + (H - tableBackY) * 0.36, winW * 1.65
-      );
-      pool.addColorStop(0, `rgba(186, 206, 202, ${0.16 * moonPower})`);
-      pool.addColorStop(0.5, `rgba(142, 162, 168, ${0.068 * moonPower})`);
-      pool.addColorStop(1, 'rgba(100, 120, 128, 0)');
-      ctx.fillStyle = pool;
-      ctx.fillRect(0, tableBackY - 12, W, H - tableBackY + 12);
-      ctx.restore();
-    };
-
-    /* Thin translucent white window curtains billowing gracefully in wind */
-    const drawSheerCurtains = (t, wind, rodY, moonPower) => {
-      const { winX, winW, winH } = L;
-      const curH = winH * 1.18;
-
-      const drawPanel = (side) => {
-        /* side = -1 (left panel) or +1 (right panel) */
-        const topInner = side === -1 ? winX + winW * 0.25 : winX + winW * 0.75;
-        const topOuter = side === -1 ? winX - winW * 0.14 : winX + winW * 1.14;
-        const rows = 20;
-
-        /* Multi-layered sheer strips for authentic gossamer depth */
-        for (let layer = 0; layer < 2; layer++) {
-          const innerEdge = [];
-          const outerEdge = [];
-          const foldOffset = layer === 0 ? 0 : side * winW * 0.055;
-          const baseAlpha = layer === 0 ? 0.31 : 0.21;
-
-          for (let r = 0; r <= rows; r++) {
-            const v = r / rows;
-            const y = rodY + v * curH;
-            /* Wind lags smoothly down the hanging fabric */
-            const lag = v * 1.35;
-            const billowBase = Math.sin(t * 0.85 - lag + (side === 1 ? 0.45 : 0)) * (6 + wind.gust * 14);
-            const flutter = Math.sin(t * 2.15 - v * 4.2 + layer) * (1.8 + wind.gust * 4.2);
-            /* Both panels blow softly inward & rightward as draft sweeps in from window */
-            const draftPush = (side === 1 ? 1.18 : 0.42) * wind.gust * winW * 0.27 * Math.pow(v, 1.32);
-            const drape = Math.sin(v * Math.PI * 1.05) * winW * (side === 1 ? 0.06 : -0.02);
-
-            const xIn = topInner + foldOffset + draftPush * 0.75 + (billowBase + flutter) * 0.72 * Math.pow(v, 0.9) + drape;
-            const xOut = topOuter + foldOffset * 0.35 + draftPush * 1.05 + (billowBase * 0.9 + flutter * 1.1) * Math.pow(v, 1.1) + drape * 1.45;
-            innerEdge.push([xIn, y]);
-            outerEdge.push([xOut, y]);
-          }
-
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(innerEdge[0][0], innerEdge[0][1]);
-          for (let i = 1; i < innerEdge.length; i++) ctx.lineTo(innerEdge[i][0], innerEdge[i][1]);
-          /* Soft organically undulating bottom curtain hem */
-          const hemSegs = 6;
-          for (let h = 1; h < hemSegs; h++) {
-            const hf = h / hemSegs;
-            const hx = lerp(innerEdge[rows][0], outerEdge[rows][0], hf);
-            const hy = innerEdge[rows][1] + Math.sin(hf * Math.PI * 2 + t * 0.8 + side) * (3.5 + wind.gust * 4.5);
-            ctx.lineTo(hx, hy);
-          }
-          for (let i = outerEdge.length - 1; i >= 0; i--) ctx.lineTo(outerEdge[i][0], outerEdge[i][1]);
-          ctx.closePath();
-
-          /* Soft backlit ivory-white gradient fading into dusty plum in folds */
-          const xMin = side === -1 ? topOuter : topInner;
-          const xMax = side === -1 ? topInner + winW * 0.25 : topOuter + winW * 0.3;
-          const cg = ctx.createLinearGradient(xMin, rodY, xMax, rodY + curH * 0.65);
-          if (side === -1) {
-            cg.addColorStop(0, `rgba(176, 168, 178, ${baseAlpha * 0.55})`);
-            cg.addColorStop(0.58, `rgba(222, 224, 218, ${baseAlpha * (0.85 + moonPower * 0.3)})`);
-            cg.addColorStop(1, `rgba(244, 240, 232, ${baseAlpha * (1.05 + moonPower * 0.32)})`);
-          } else {
-            cg.addColorStop(0, `rgba(244, 240, 232, ${baseAlpha * (1.08 + moonPower * 0.32)})`);
-            cg.addColorStop(0.45, `rgba(224, 220, 214, ${baseAlpha * (0.82 + moonPower * 0.22)})`);
-            cg.addColorStop(1, `rgba(168, 152, 166, ${baseAlpha * 0.45})`);
-          }
-          ctx.fillStyle = cg;
-          ctx.fill();
-
-          /* Soft vertical pleat crease highlights inside each sheer panel */
-          ctx.clip();
-          const pleats = layer === 0 ? 4 : 3;
-          for (let p = 1; p <= pleats; p++) {
-            const pf = p / (pleats + 1);
-            ctx.beginPath();
-            for (let r = 0; r <= rows; r++) {
-              const px = lerp(innerEdge[r][0], outerEdge[r][0], pf) + Math.sin(r * 0.45 + t * 0.9 + p) * 2.5;
-              const py = innerEdge[r][1];
-              if (r === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.strokeStyle = p % 2 === 0
-              ? `rgba(248, 244, 236, ${0.18 * moonPower})`
-              : 'rgba(66, 54, 74, 0.22)';
-            ctx.lineWidth = Math.max(2, winW * 0.038);
-            ctx.stroke();
-          }
-          ctx.restore();
-
-          /* Delicate hand-inked hem edge on front veil */
-          if (layer === 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(innerEdge[0][0], innerEdge[0][1]);
-            for (let i = 1; i < innerEdge.length; i++) ctx.lineTo(innerEdge[i][0], innerEdge[i][1]);
-            ctx.strokeStyle = `rgba(244, 240, 232, ${0.34 * moonPower})`;
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(32, 22, 34, 0.24)';
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
+        bind(1, targets[1]);
+        bind(2, tex.rose);
+        bind(3, cloth);
+        fill();
       };
 
-      drawPanel(-1);
-      drawPanel(1);
-    };
-
-    /* Dynamic moving shadows cast across the table opposite the flickering candle */
-    const drawDynamicShadows = (wind, candleTipX) => {
-      const { s, vaseX, vaseY, baseR, pagesX, pagesY } = L;
-      const dxFactor = (candleTipX - L.candleX) * 1.45;
-      const stretch = 1 + wind.gust * 0.09;
-
-      ctx.save();
-      /* Vase + rose long soft shadow sliding leftward across the table */
-      const vg = ctx.createRadialGradient(
-        vaseX - 58 * s + dxFactor, vaseY + 12 * s, 10 * s,
-        vaseX - 88 * s + dxFactor * 1.2, vaseY + 14 * s, baseR * 2.55 * stretch
-      );
-      vg.addColorStop(0, 'rgba(9, 5, 11, 0.62)');
-      vg.addColorStop(0.55, 'rgba(11, 7, 14, 0.26)');
-      vg.addColorStop(1, 'rgba(11, 7, 14, 0)');
-      ctx.fillStyle = vg;
-      ctx.beginPath();
-      ctx.ellipse(vaseX - 76 * s + dxFactor, vaseY + 12 * s, baseR * 2.4 * stretch, 18 * s, 0.08, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* Soft ambient contact shadow directly underneath glass flask */
-      ctx.fillStyle = 'rgba(8, 5, 9, 0.56)';
-      ctx.beginPath();
-      ctx.ellipse(vaseX, vaseY + 2 * s, baseR * 1.06, 13 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* Soft feathered moving shadow directly underneath the angled pages & inkwell */
-      const pgSh = ctx.createRadialGradient(
-        pagesX - 10 * s + dxFactor * 0.45, pagesY + 12 * s, 12 * s,
-        pagesX - 14 * s + dxFactor * 0.55, pagesY + 14 * s, 108 * s
-      );
-      pgSh.addColorStop(0, 'rgba(8, 5, 10, 0.52)');
-      pgSh.addColorStop(0.62, 'rgba(9, 6, 12, 0.2)');
-      pgSh.addColorStop(1, 'rgba(9, 6, 12, 0)');
-      ctx.fillStyle = pgSh;
-      ctx.beginPath();
-      ctx.ellipse(pagesX - 6 * s + dxFactor * 0.45, pagesY + 14 * s, 102 * s, 30 * s, -0.05, 0, Math.PI * 2);
-      ctx.fill();
-
-      const ikSh = ctx.createRadialGradient(
-        pagesX + 108 * s + dxFactor * 0.7, pagesY - 6 * s, 3 * s,
-        pagesX + 104 * s + dxFactor * 0.8, pagesY - 5 * s, 32 * s
-      );
-      ikSh.addColorStop(0, 'rgba(8, 5, 10, 0.56)');
-      ikSh.addColorStop(1, 'rgba(8, 5, 10, 0)');
-      ctx.fillStyle = ikSh;
-      ctx.beginPath();
-      ctx.ellipse(pagesX + 106 * s + dxFactor * 0.75, pagesY - 5 * s, 32 * s, 10 * s, 0.05, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    };
-
-    /* Aged parchment pages, fluttering corner, dark-glass inkwell, and dip pen/quill */
-    const drawDeskItems = (t, wind) => {
-      const { pagesX: px, pagesY: py, s } = L;
-
-      /* Subtle fluttering lift on top sheet's upper-left corner */
-      const lift = (2.5 + wind.gust * 9.5 + Math.sin(t * 2.6) * wind.gust * 2.2) * s;
-
-      const drawSheet = (ox, oy, rot, w, h, seed, isTop) => {
-        ctx.save();
-        ctx.translate(px + ox * s, py + oy * s);
-        ctx.rotate(rot);
-        /* Perspective foreshortening: flatter depth */
-        const hw = w * s * 0.5;
-        const hh = h * s * 0.5;
-        const skew = 22 * s;
-        const cornerLift = isTop ? lift : 0;
-
-        const pts = [
-          [-hw + skew, -hh - cornerLift * 0.65],
-          [hw + skew, -hh - cornerLift * 0.12],
-          [hw - skew, hh],
-          [-hw - skew, hh - cornerLift * 0.18]
-        ];
-
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        ctx.quadraticCurveTo(
-          (pts[0][0] + pts[1][0]) * 0.5,
-          (pts[0][1] + pts[1][1]) * 0.5 - cornerLift * 0.18,
-          pts[1][0], pts[1][1]
-        );
-        ctx.lineTo(pts[2][0], pts[2][1]);
-        ctx.lineTo(pts[3][0], pts[3][1]);
-        ctx.closePath();
-
-        const pg = ctx.createLinearGradient(-hw, -hh, hw, hh);
-        if (isTop) {
-          pg.addColorStop(0, '#cfc3ae');
-          pg.addColorStop(0.35, '#ddd0b9');
-          pg.addColorStop(0.8, '#cbb99b');
-          pg.addColorStop(1, '#a99377');
-        } else {
-          pg.addColorStop(0, '#b5a68e');
-          pg.addColorStop(1, '#8c7a64');
-        }
-        ctx.fillStyle = pg;
-        ctx.fill();
-
-        if (isTop) {
-          ctx.save();
-          ctx.clip();
-          /* Soft crease fold line echoing 3.44.46 PM.jpeg parchment */
-          ctx.strokeStyle = 'rgba(112, 92, 68, 0.25)';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(-hw * 0.9, -hh * 0.08);
-          ctx.quadraticCurveTo(0, 2 * s, hw * 0.95, hh * 0.08);
-          ctx.stroke();
-
-          /* Faint unfinished sepia ink lines of writing */
-          ctx.strokeStyle = 'rgba(54, 40, 32, 0.42)';
-          ctx.lineWidth = Math.max(0.75, 0.9 * s);
-          const rng = makeRng(seed + 90);
-          for (let li = 0; li < 4; li++) {
-            const ly = (-hh * 0.56 + li * hh * 0.34) - cornerLift * (0.28 - li * 0.06);
-            const lx0 = -hw * 0.54 + skew * (0.45 - li * 0.22);
-            const lineW = (0.42 + rng() * 0.48) * w * s;
-            ctx.beginPath();
-            ctx.moveTo(lx0, ly);
-            const segs = 12;
-            for (let k = 1; k <= segs; k++) {
-              ctx.lineTo(lx0 + (k / segs) * lineW, ly + (rng() - 0.5) * 2.4 * s);
-            }
-            ctx.stroke();
-          }
-
-          /* Tiny stray sepia ink drop near corner */
-          ctx.fillStyle = 'rgba(42, 30, 26, 0.36)';
-          ctx.beginPath();
-          ctx.arc(hw * 0.42, hh * 0.42, 2.2 * s, 0, Math.PI * 2);
-          ctx.arc(hw * 0.48, hh * 0.35, 1.0 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        inkPolyline(ctx, pts, { color: '#2b2019', width: 1.05, alpha: 0.72, jitter: 0.7, seed, closed: true, echo: false });
-        ctx.restore();
+      /* ---- clock ---- */
+      let clock = 0, last = 0, slow = 0, seen = 0;
+      const frame = (now) => {
+        raf = requestAnimationFrame(frame);
+        const dt = last ? Math.min(now - last, 100) : 0;
+        last = now;
+        clock += dt / 1000;
+        if (dt && ++seen > 30) slow = mix(slow || dt, dt, 0.05);
+        if (seen > 120 && slow > 26 && quality > 0.5) { quality *= 0.8; seen = 0; slow = 0; resize(); }      // smooth beats sharp
+        render(clock);
       };
-
-      /* Small stack of 3 weathered parchment sheets */
-      drawSheet(-12, 10, -0.09, 148, 72, 811, false);
-      drawSheet(10, 5, 0.08, 144, 70, 822, false);
-      drawSheet(0, -1, -0.04, 150, 74, 833, true);
-
-      /* Faceted dark-glass inkwell right-above pages */
-      const ix = px + 114 * s;
-      const iy = py - 8 * s;
-      ctx.save();
-      ctx.translate(ix, iy);
-      const bottle = [
-        [-14 * s, 10 * s], [-16 * s, -6 * s], [-7 * s, -15 * s],
-        [7 * s, -15 * s], [16 * s, -6 * s], [14 * s, 10 * s]
-      ];
-      ctx.beginPath();
-      ctx.moveTo(bottle[0][0], bottle[0][1]);
-      for (let i = 1; i < bottle.length; i++) ctx.lineTo(bottle[i][0], bottle[i][1]);
-      ctx.closePath();
-      const ig = ctx.createLinearGradient(-16 * s, -14 * s, 16 * s, 10 * s);
-      ig.addColorStop(0, '#333b42');
-      ig.addColorStop(0.42, '#17151b');
-      ig.addColorStop(0.85, '#120e12');
-      ig.addColorStop(1, '#4b311e');
-      ctx.fillStyle = ig;
-      ctx.fill();
-
-      /* Bottle neck & rim catching moon & candle */
-      ctx.fillStyle = '#181417';
-      ctx.fillRect(-7.5 * s, -22 * s, 15 * s, 8 * s);
-      ctx.fillStyle = '#0c090c';
-      ctx.beginPath();
-      ctx.ellipse(0, -22 * s, 8 * s, 3 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(202, 214, 212, 0.35)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.ellipse(0, -22 * s, 7.6 * s, 2.7 * s, 0, Math.PI * 0.9, Math.PI * 1.9);
-      ctx.stroke();
-
-      /* Tiny wet glints */
-      ctx.fillStyle = 'rgba(210, 224, 220, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(-9 * s, -3 * s, 2.2 * s, 5.2 * s, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = `rgba(255, 190, 106, ${0.42 * wind.flicker})`;
-      ctx.beginPath();
-      ctx.ellipse(9.5 * s, -2 * s, 1.8 * s, 4.5 * s, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-
-      inkPolyline(ctx, bottle, { color: '#0d090a', width: 1.25, alpha: 0.9, jitter: 0.45, seed: 845, closed: true, echo: false });
-      ctx.restore();
-
-      /* Vintage wooden dip pen / feathered quill resting beside pages (Sketch 2) */
-      ctx.save();
-      ctx.translate(px + 84 * s, py + 24 * s);
-      ctx.rotate(-0.62);
-
-      /* Delicate soft cream-sepia feather vane at back end */
-      const feather = [
-        [28 * s, -1.5 * s], [46 * s, -8 * s], [72 * s, -9 * s],
-        [92 * s, -3 * s], [98 * s, 0], [88 * s, 5 * s],
-        [62 * s, 8 * s], [34 * s, 4.5 * s]
-      ];
-      ctx.beginPath();
-      ctx.moveTo(feather[0][0], feather[0][1]);
-      for (let i = 1; i < feather.length; i++) ctx.lineTo(feather[i][0], feather[i][1]);
-      ctx.closePath();
-      const fg = ctx.createLinearGradient(28 * s, -8 * s, 98 * s, 6 * s);
-      fg.addColorStop(0, '#cfc1aa');
-      fg.addColorStop(0.5, '#e6dac4');
-      fg.addColorStop(1, '#b59f87');
-      ctx.fillStyle = fg;
-      ctx.fill();
-      /* Subtle feather notch */
-      ctx.strokeStyle = 'rgba(72, 54, 42, 0.32)';
-      ctx.lineWidth = 0.7;
-      for (let i = 0; i < 6; i++) {
-        const fx = (38 + i * 9) * s;
-        ctx.beginPath();
-        ctx.moveTo(fx, 0);
-        ctx.lineTo(fx + 5 * s, -7.2 * s);
-        ctx.moveTo(fx, 0);
-        ctx.lineTo(fx + 4 * s, 6.2 * s);
-        ctx.stroke();
-      }
-
-      /* Nib holder shaft */
-      ctx.strokeStyle = '#362318';
-      ctx.lineWidth = 3.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-18 * s, 0);
-      ctx.lineTo(92 * s, 0);
-      ctx.stroke();
-
-      /* Steel dip nib glinting softly */
-      ctx.fillStyle = '#9aa1a4';
-      ctx.beginPath();
-      ctx.moveTo(-16 * s, -2.1 * s);
-      ctx.lineTo(-34 * s, 0);
-      ctx.lineTo(-16 * s, 2.1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#1d1816';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    /* The white rose stem, leaves, swaying gracefully at the vase mouth */
-    const drawRose = (t, wind, candleFlicker) => {
-      const { s, vaseX, vaseY, mouthY, vaseH } = L;
-      const swayRad = (-0.018 + wind.sway * 0.028 + Math.sin(t * 0.9) * 0.008) * (CALM ? 0.2 : 1);
-
-      /* --- Submerged refracted stem inside the water --- */
-      ctx.save();
-      ctx.strokeStyle = 'rgba(26, 36, 24, 0.78)';
-      ctx.lineWidth = Math.max(2.6, 3.6 * s);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(vaseX + 2 * s, mouthY + 4 * s);
-      ctx.quadraticCurveTo(vaseX + 9 * s, mouthY + vaseH * 0.44, vaseX + 14 * s, vaseY - vaseH * 0.4);
-      ctx.stroke();
-      /* Refracted slight offset segment underwater */
-      ctx.strokeStyle = 'rgba(22, 34, 24, 0.68)';
-      ctx.lineWidth = Math.max(2.8, 3.9 * s);
-      ctx.beginPath();
-      ctx.moveTo(vaseX + 17 * s, vaseY - vaseH * 0.39);
-      ctx.quadraticCurveTo(vaseX + 22 * s, vaseY - vaseH * 0.2, vaseX + 25 * s, vaseY - 12 * s);
-      ctx.stroke();
-      ctx.restore();
-
-      /* --- Above-water swaying stem, thorns, serrated leaves & lush white bloom --- */
-      ctx.save();
-      ctx.translate(vaseX + 1 * s, mouthY + 2 * s);
-      ctx.rotate(swayRad);
-
-      const topX = L.roseHeadRelX;
-      const topY = L.roseHeadRelY;
-
-      /* Curved woody olive-charcoal stem */
-      const stemPts = sampleCubic([0, 0], [-4 * s, -34 * s], [-14 * s, -70 * s], [topX, topY + 20 * s], 14);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#2d3925';
-      ctx.lineWidth = 4.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(stemPts[0][0], stemPts[0][1]);
-      for (let i = 1; i < stemPts.length; i++) ctx.lineTo(stemPts[i][0], stemPts[i][1]);
-      ctx.stroke();
-
-      /* Highlighted moonlit side of stem */
-      ctx.strokeStyle = 'rgba(130, 148, 114, 0.42)';
-      ctx.lineWidth = 1.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(stemPts[0][0] - 1.5 * s, stemPts[0][1]);
-      for (let i = 1; i < stemPts.length; i++) ctx.lineTo(stemPts[i][0] - 1.5 * s, stemPts[i][1]);
-      ctx.stroke();
-      ctx.restore();
-      inkPolyline(ctx, stemPts, { color: '#14120e', width: 1.2 * s, alpha: 0.9, jitter: 0.35, seed: 901, echo: false });
-
-      /* Small delicate thorns matching 4.09.21 PM(1).jpeg */
-      const drawThorn = (x, y, side) => {
-        ctx.fillStyle = '#222b1d';
-        ctx.beginPath();
-        ctx.moveTo(x, y - 3 * s);
-        ctx.lineTo(x + side * 7 * s, y + 1 * s);
-        ctx.lineTo(x, y + 4 * s);
-        ctx.closePath();
-        ctx.fill();
-      };
-      drawThorn(-3 * s, -22 * s, -1);
-      drawThorn(-9 * s, -54 * s, 1);
-
-      /* Compound serrated rose leaves fanning gracefully left & right */
-      ctx.save();
-      ctx.translate(-3 * s, -24 * s);
-      ctx.rotate(-2.45 + Math.sin(t * 1.1) * 0.025);
-      drawRoseLeaf(ctx, 56 * s, 19 * s, 5 * s, 'dark', 910);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(-1 * s, -16 * s);
-      ctx.rotate(-0.62 - Math.sin(t * 1.05 + 0.7) * 0.025);
-      drawRoseLeaf(ctx, 52 * s, 18 * s, -5 * s, 'lit', 920);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(-9 * s, -54 * s);
-      ctx.rotate(-2.78 + Math.sin(t * 0.95 + 1.4) * 0.02);
-      drawRoseLeaf(ctx, 40 * s, 14 * s, 4 * s, 'dark', 930);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(-8 * s, -58 * s);
-      ctx.rotate(-0.34);
-      drawRoseLeaf(ctx, 44 * s, 15 * s, -3 * s, 'lit', 940);
-      ctx.restore();
-
-      /* Lush pre-baked ink-and-watercolor white rose bloom head */
-      const bloomSize = 146 * s;
-      ctx.drawImage(
-        roseBloomSprite,
-        topX - bloomSize * 0.5,
-        topY - bloomSize * 0.54,
-        bloomSize,
-        bloomSize
-      );
-
-      /* Dynamic warm candlelight rim kiss across right side of white petals */
-      ctx.save();
-      const cg = ctx.createRadialGradient(topX + 32 * s, topY + 2 * s, 4 * s, topX + 20 * s, topY + 2 * s, bloomSize * 0.52);
-      cg.addColorStop(0, `rgba(255, 192, 112, ${0.28 * candleFlicker})`);
-      cg.addColorStop(0.55, `rgba(244, 156, 78, ${0.1 * candleFlicker})`);
-      cg.addColorStop(1, 'rgba(244, 156, 78, 0)');
-      ctx.globalCompositeOperation = 'screen';
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.arc(topX + 18 * s, topY, bloomSize * 0.48, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.restore();
-    };
-
-    /* Conical apothecary glass flask vase (matching Sketches 1 & 2) */
-    const drawGlassVase = (t, moonPower, candleFlicker) => {
-      const { vaseX, vaseY, vaseH, neckR, baseR, s } = L;
-      const mouthY = vaseY - vaseH;
-      const shoulderY = mouthY + 28 * s;
-
-      const buildFlaskPath = () => {
-        ctx.beginPath();
-        ctx.moveTo(vaseX - neckR, mouthY);
-        ctx.lineTo(vaseX - neckR, shoulderY);
-        ctx.lineTo(vaseX - baseR, vaseY - 12 * s);
-        ctx.quadraticCurveTo(vaseX - baseR - 2 * s, vaseY, vaseX - baseR + 14 * s, vaseY + 1 * s);
-        ctx.lineTo(vaseX + baseR - 14 * s, vaseY + 1 * s);
-        ctx.quadraticCurveTo(vaseX + baseR + 2 * s, vaseY, vaseX + baseR, vaseY - 12 * s);
-        ctx.lineTo(vaseX + neckR, shoulderY);
-        ctx.lineTo(vaseX + neckR, mouthY);
-        ctx.closePath();
-      };
-
-      /* Subtle caustic glow refracted onto wood directly under vase */
-      ctx.save();
-      const caustic = ctx.createRadialGradient(vaseX - 10 * s, vaseY + 6 * s, 2 * s, vaseX - 4 * s, vaseY + 6 * s, baseR * 0.9);
-      caustic.addColorStop(0, `rgba(196, 212, 206, ${0.14 * moonPower})`);
-      caustic.addColorStop(0.6, `rgba(246, 178, 96, ${0.08 * candleFlicker})`);
-      caustic.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = caustic;
-      ctx.beginPath();
-      ctx.ellipse(vaseX, vaseY + 6 * s, baseR * 0.95, 11 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      /* Translucent glass body tinted cool on left, faintly warm on right */
-      ctx.save();
-      buildFlaskPath();
-      const gg = ctx.createLinearGradient(vaseX - baseR, mouthY, vaseX + baseR, vaseY);
-      gg.addColorStop(0, `rgba(194, 212, 210, ${0.2 * moonPower})`);
-      gg.addColorStop(0.32, 'rgba(138, 152, 160, 0.09)');
-      gg.addColorStop(0.68, 'rgba(110, 96, 108, 0.08)');
-      gg.addColorStop(1, `rgba(242, 174, 98, ${0.2 * candleFlicker})`);
-      ctx.fillStyle = gg;
-      ctx.fill();
-
-      /* Water fill inside lower ~40% of flask */
-      ctx.clip();
-      const waterY = vaseY - vaseH * 0.39;
-      const wg = ctx.createLinearGradient(vaseX, waterY, vaseX, vaseY);
-      wg.addColorStop(0, `rgba(164, 188, 186, ${0.22 * moonPower})`);
-      wg.addColorStop(0.6, 'rgba(84, 106, 108, 0.24)');
-      wg.addColorStop(1, 'rgba(32, 42, 44, 0.38)');
-      ctx.fillStyle = wg;
-      ctx.fillRect(vaseX - baseR - 6, waterY, baseR * 2 + 12, vaseY - waterY + 8);
-
-      /* Water elliptical meniscus with subtle wind shimmer */
-      const ripple = Math.sin(t * 2.1) * 0.9 * s;
-      const waterR = lerp(neckR, baseR, (waterY - shoulderY) / (vaseY - shoulderY));
-      ctx.fillStyle = `rgba(218, 228, 222, ${0.24 * moonPower})`;
-      ctx.beginPath();
-      ctx.ellipse(vaseX, waterY + ripple * 0.4, waterR, 5.2 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(232, 236, 228, 0.42)';
-      ctx.lineWidth = 1.0;
-      ctx.stroke();
-
-      /* Tiny delicate air bubbles clinging to submerged stem */
-      ctx.fillStyle = 'rgba(230, 238, 234, 0.48)';
-      for (const [bx, by, br] of [[15, -34, 1.4], [21, -24, 1.1], [19, -46, 0.9], [24, -18, 1.3]]) {
-        ctx.beginPath();
-        ctx.arc(vaseX + bx * s, vaseY + by * s, br * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      /* Crisp left moonlight glass specular stripe */
-      ctx.save();
-      ctx.strokeStyle = `rgba(230, 238, 234, ${0.42 * moonPower})`;
-      ctx.lineWidth = 2.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(vaseX - neckR * 0.85, shoulderY + 6 * s);
-      ctx.lineTo(vaseX - baseR * 0.84, vaseY - 14 * s);
-      ctx.stroke();
-
-      /* Warm flickering amber candle rim reflection along right slope */
-      ctx.strokeStyle = `rgba(255, 188, 108, ${0.48 * candleFlicker})`;
-      ctx.lineWidth = 2.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(vaseX + neckR * 0.88, shoulderY + 8 * s);
-      ctx.lineTo(vaseX + baseR * 0.84, vaseY - 15 * s);
-      ctx.stroke();
-
-      /* Hand-inked flanged glass rim & subtle collar ring echoing user's sketch */
-      ctx.fillStyle = 'rgba(182, 166, 146, 0.16)';
-      ctx.beginPath();
-      ctx.ellipse(vaseX, mouthY + 2 * s, neckR + 2.8 * s, 4.4 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(22, 16, 16, 0.72)';
-      ctx.lineWidth = 1.25 * s;
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(228, 232, 224, ${0.42 * moonPower})`;
-      ctx.lineWidth = 0.9 * s;
-      ctx.beginPath();
-      ctx.ellipse(vaseX, mouthY + 2 * s, neckR + 1.8 * s, 3.8 * s, 0, Math.PI * 0.85, Math.PI * 1.9);
-      ctx.stroke();
-
-      /* Glass bottom curvature thickness */
-      ctx.strokeStyle = 'rgba(220, 224, 218, 0.28)';
-      ctx.lineWidth = 2.2 * s;
-      ctx.beginPath();
-      ctx.moveTo(vaseX - baseR + 14 * s, vaseY - 3 * s);
-      ctx.quadraticCurveTo(vaseX, vaseY + 2 * s, vaseX + baseR - 14 * s, vaseY - 3 * s);
-      ctx.stroke();
-      ctx.restore();
-
-      /* Subtle hand-inked outer flask contour */
-      const flaskOutline = [
-        [vaseX - neckR - 1 * s, mouthY + 2 * s],
-        [vaseX - neckR, shoulderY],
-        [vaseX - baseR, vaseY - 12 * s],
-        [vaseX - baseR + 12 * s, vaseY + 1 * s],
-        [vaseX + baseR - 12 * s, vaseY + 1 * s],
-        [vaseX + baseR, vaseY - 12 * s],
-        [vaseX + neckR, shoulderY],
-        [vaseX + neckR + 1 * s, mouthY + 2 * s]
-      ];
-      inkPolyline(ctx, flaskOutline, { color: '#171213', width: 1.35 * s, alpha: 0.76, jitter: 0.42, seed: 990, echo: true });
-    };
-
-    /* Small melted tallow candle in a tarnished brass saucer */
-    const drawCandleAndLight = (t, wind, dt) => {
-      const { candleX: cx, candleY: cy, s } = L;
-      const lean = (wind.gust * 0.42 + Math.sin(t * 5.2) * 0.08 + Math.sin(t * 8.9) * 0.05) * (CALM ? 0.15 : 1);
-      const flameH = (26 + Math.sin(t * 6.4) * 2.2 - wind.gust * 4.5) * s;
-      const tipX = cx - lean * 24 * s;
-      const tipY = cy - 42 * s - flameH;
-
-      /* Subtle warm atmospheric pool painted over wall, vase, rose, and wood */
-      ctx.save();
-      const pulseR = (L.portrait ? 310 : 520) * s * (0.94 + wind.flicker * 0.08);
-      const glow = ctx.createRadialGradient(
-        cx - lean * 12 * s, cy - 46 * s, 8 * s,
-        cx - 88 * s - lean * 18 * s, cy - 36 * s, pulseR
-      );
-      glow.addColorStop(0, `rgba(255, 198, 112, ${0.32 * wind.flicker})`);
-      glow.addColorStop(0.28, `rgba(232, 146, 68, ${0.17 * wind.flicker})`);
-      glow.addColorStop(0.62, `rgba(148, 76, 48, ${0.075 * wind.flicker})`);
-      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.globalCompositeOperation = 'screen';
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-
-      /* Soft feathered contact shadow under brass chamberstick */
-      const csh = ctx.createRadialGradient(cx, cy + 4 * s, 4 * s, cx, cy + 4 * s, 34 * s);
-      csh.addColorStop(0, 'rgba(8, 5, 9, 0.62)');
-      csh.addColorStop(1, 'rgba(8, 5, 9, 0)');
-      ctx.fillStyle = csh;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 4 * s, 34 * s, 11 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* Tarnished dark brass saucer with little curved chamberstick finger loop */
-      ctx.save();
-      ctx.strokeStyle = `rgba(196, 146, 82, ${0.42 * wind.flicker})`;
-      ctx.lineWidth = 2.4 * s;
-      ctx.beginPath();
-      ctx.arc(cx + 25 * s, cy - 2 * s, 6.2 * s, -Math.PI * 0.6, Math.PI * 0.72);
-      ctx.stroke();
-
-      ctx.fillStyle = '#332418';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 24 * s, 8 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(224, 174, 102, ${0.46 * wind.flicker})`;
-      ctx.lineWidth = 1.2 * s;
-      ctx.stroke();
-
-      /* Wax body with organic melted drips */
-      const wg = ctx.createLinearGradient(cx - 10 * s, cy - 38 * s, cx + 10 * s, cy);
-      wg.addColorStop(0, '#c2ad91');
-      wg.addColorStop(0.42, '#eadec8');
-      wg.addColorStop(1, '#947e66');
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.moveTo(cx - 10 * s, cy);
-      ctx.lineTo(cx - 9.5 * s, cy - 36 * s);
-      ctx.quadraticCurveTo(cx, cy - 41 * s, cx + 9.5 * s, cy - 33 * s);
-      ctx.lineTo(cx + 10 * s, cy);
-      ctx.closePath();
-      ctx.fill();
-
-      /* Warm translucent wax collar near top of candle */
-      const topGlow = ctx.createRadialGradient(cx, cy - 35 * s, 1, cx, cy - 33 * s, 14 * s);
-      topGlow.addColorStop(0, `rgba(255, 206, 128, ${0.72 * wind.flicker})`);
-      topGlow.addColorStop(1, 'rgba(255, 160, 72, 0)');
-      ctx.fillStyle = topGlow;
-      ctx.beginPath();
-      ctx.arc(cx, cy - 33 * s, 14 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* Wax drips down side */
-      ctx.strokeStyle = '#dfd1b8';
-      ctx.lineWidth = 2.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - 5 * s, cy - 35 * s);
-      ctx.lineTo(cx - 5 * s, cy - 18 * s);
-      ctx.moveTo(cx + 4 * s, cy - 32 * s);
-      ctx.lineTo(cx + 4 * s, cy - 22 * s);
-      ctx.stroke();
-
-      /* Wick */
-      ctx.strokeStyle = '#1b1412';
-      ctx.lineWidth = 1.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 35 * s);
-      ctx.quadraticCurveTo(cx - lean * 2 * s, cy - 40 * s, cx - lean * 5 * s, cy - 42 * s);
-      ctx.stroke();
-
-      /* Flame outer halo */
-      const fgHalo = ctx.createRadialGradient(cx - lean * 9 * s, cy - 52 * s, 1, cx - lean * 9 * s, cy - 52 * s, 32 * s);
-      fgHalo.addColorStop(0, `rgba(255, 214, 134, ${0.6 * wind.flicker})`);
-      fgHalo.addColorStop(0.5, `rgba(246, 146, 56, ${0.24 * wind.flicker})`);
-      fgHalo.addColorStop(1, 'rgba(246, 120, 42, 0)');
-      ctx.fillStyle = fgHalo;
-      ctx.beginPath();
-      ctx.arc(cx - lean * 9 * s, cy - 52 * s, 32 * s, 0, Math.PI * 2);
-      ctx.fill();
-
-      /* Teardrop flame bending softly with the wind */
-      ctx.beginPath();
-      ctx.moveTo(cx - lean * 4 * s, cy - 41 * s);
-      ctx.bezierCurveTo(
-        cx - 8 * s - lean * 8 * s, cy - 48 * s,
-        cx - 6 * s - lean * 18 * s, cy - 56 * s,
-        tipX, tipY
-      );
-      ctx.bezierCurveTo(
-        cx + 6 * s - lean * 14 * s, cy - 56 * s,
-        cx + 8 * s - lean * 6 * s, cy - 48 * s,
-        cx - lean * 4 * s, cy - 41 * s
-      );
-      const flGrad = ctx.createLinearGradient(cx, cy - 41 * s, tipX, tipY);
-      flGrad.addColorStop(0, '#4c6588');
-      flGrad.addColorStop(0.18, '#f08b32');
-      flGrad.addColorStop(0.62, '#ffd884');
-      flGrad.addColorStop(1, '#fff8de');
-      ctx.fillStyle = flGrad;
-      ctx.fill();
-      ctx.restore();
-
-      /* Delicate wisp of smoke when a strong gust leans the flame */
-      if (!CALM && wind.gust > 0.62 && Math.random() < dt * 4.5 && smoke.length < 18) {
-        smoke.push({ x: tipX, y: tipY, vx: -6 - wind.gust * 10, vy: -18 - Math.random() * 8, r: 2.4 * s, life: 0, max: 2.1 + Math.random() * 1.1 });
-      }
-      ctx.save();
-      for (let i = smoke.length - 1; i >= 0; i--) {
-        const sm = smoke[i];
-        sm.life += dt;
-        if (sm.life >= sm.max) { smoke.splice(i, 1); continue; }
-        sm.x += (sm.vx - wind.gust * 8 + Math.sin(t * 2 + i) * 6) * dt;
-        sm.y += sm.vy * dt;
-        sm.r += dt * 4.2 * s;
-        const p = sm.life / sm.max;
-        ctx.fillStyle = `rgba(196, 186, 182, ${(1 - p) * 0.14})`;
-        ctx.beginPath();
-        ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      return tipX;
-    };
-
-    /* Gracefully falling & settling rose petals */
-    const spawnPetal = (nowSec) => {
-      const { s, vaseX, mouthY, roseHeadRelX, roseHeadRelY, vaseY, pagesX, pagesY } = L;
-      const startX = vaseX + roseHeadRelX + (Math.random() - 0.5) * 44 * s;
-      const startY = mouthY + roseHeadRelY + 26 * s + Math.random() * 16 * s;
-      const nearPages = Math.random() < 0.34;
-      const landX = nearPages
-        ? pagesX + (Math.random() - 0.3) * 140 * s
-        : vaseX + (Math.random() - 0.62) * 170 * s;
-      const landY = nearPages
-        ? pagesY + 24 * s + Math.random() * 54 * s
-        : vaseY + 4 * s + Math.random() * 56 * s;
-
-      petals.push({
-        x: startX,
-        y: startY,
-        landY: Math.min(H - 36 * s, landY),
-        landXBias: (landX - startX) / Math.max(120, landY - startY),
-        vy: (22 + Math.random() * 12) * s,
-        driftPhase: Math.random() * Math.PI * 2,
-        driftAmp: (18 + Math.random() * 18) * s,
-        roll: Math.random() * Math.PI * 2,
-        rollSpeed: 1.05 + Math.random() * 0.75,
-        rot: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.7,
-        scale: (0.76 + Math.random() * 0.28) * s,
-        variant: Math.random() < 0.5 ? 0 : 1,
-        born: nowSec
-      });
-    };
-
-    const drawPetals = (t, dt, wind) => {
-      /* Pre-settled and newly landed petals resting quietly on the table */
-      for (let i = settledPetals.length - 1; i >= 0; i--) {
-        const sp = settledPetals[i];
-        let a = sp.alpha;
-        if (sp.fadeOutStart !== undefined) {
-          a *= clamp(1 - (t - sp.fadeOutStart) / 6.0);
-          if (a <= 0.01) { settledPetals.splice(i, 1); continue; }
-        }
-        drawRestingPetal(ctx, sp, a);
-      }
-
-      if (CALM) return;
-
-      if (t >= nextPetalAt && petals.length < 3) {
-        spawnPetal(t);
-        nextPetalAt = t + 4.8 + Math.random() * 3.0;
-      }
-
-      for (let i = petals.length - 1; i >= 0; i--) {
-        const p = petals[i];
-        const age = t - p.born;
-        const speedEase = easeOutCubic(clamp(age / 1.1));
-        const dy = p.vy * speedEase * dt;
-        const sway = Math.cos(t * 1.35 + p.driftPhase) * p.driftAmp * dt;
-        const gustDrift = wind.gust * 11 * L.s * dt;
-        p.x += sway + dy * p.landXBias * 0.55 + gustDrift * 0.3;
-        p.y += dy;
-        p.roll += p.rollSpeed * dt;
-        p.rot += p.rotSpeed * dt;
-
-        const distLeft = Math.max(0, p.landY - p.y);
-        const closeness = clamp(1 - distLeft / (160 * L.s));
-
-        /* Faint soft shadow approaching the wood surface */
-        if (closeness > 0.1) {
-          ctx.save();
-          ctx.fillStyle = `rgba(10, 6, 12, ${closeness * 0.34})`;
-          ctx.beginPath();
-          ctx.ellipse(p.x - 4 * (1 - closeness), p.landY + 2, (9 + closeness * 4) * p.scale, (3 + closeness * 2) * p.scale, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        const faceCos = Math.cos(p.roll);
-        const underside = faceCos < 0 ? 1 : 0;
-        const tiltY = Math.max(0.24, Math.abs(faceCos));
-
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.scale(p.scale, p.scale * tiltY);
-        ctx.globalAlpha = clamp(age / 0.75) * 0.94;
-        ctx.drawImage(petalSprites[p.variant][underside], -22, -22, 44, 44);
-        ctx.restore();
-
-        if (p.y >= p.landY) {
-          settledPetals.push({
-            x: p.x, y: p.landY, rot: p.rot * 0.4, scale: p.scale,
-            flip: underside, v: p.variant, alpha: 0.9, born: t
-          });
-          petals.splice(i, 1);
-          /* Keep the table poetic and uncluttered by fading the oldest extra petals */
-          const activeSettled = settledPetals.filter((sp) => sp.fadeOutStart === undefined);
-          if (activeSettled.length > 10) {
-            activeSettled[0].fadeOutStart = t;
-          }
-        }
-      }
-    };
-
-    /* Subtle drifting dust motes caught inside moonlight & candlelight */
-    const drawDustMotes = (t, dt, wind, moonPower) => {
-      const { winX, winW, tableBackY, candleX, candleY } = L;
-      ctx.save();
-      for (const d of dust) {
-        if (!CALM) {
-          d.x += (d.vx * 0.35 + wind.gust * 9) * dt;
-          d.y += (d.vy * 0.25 + Math.sin(t * 0.65 + d.ph) * 4) * dt;
-          if (d.x > W + 12) d.x = -10;
-          if (d.y < -12) d.y = H * 0.86;
-          if (d.y > H * 0.92) d.y = 8;
-        }
-        const inMoon = clamp(1 - Math.abs(d.x - (winX + winW * 0.85)) / (winW * 1.45)) * clamp(1 - Math.max(0, d.y - tableBackY - 120) / 220) * moonPower;
-        const distC = Math.hypot(d.x - candleX, d.y - (candleY - 40 * L.s));
-        const inCandle = clamp(1 - distC / (280 * L.s)) * wind.flicker;
-        const vis = Math.max(inMoon * 0.72, inCandle * 0.9, 0.04);
-        if (vis < 0.05) continue;
-
-        ctx.fillStyle = inCandle > inMoon
-          ? `rgba(255, 214, 152, ${vis * d.a})`
-          : `rgba(220, 232, 224, ${vis * d.a})`;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    };
-
-    /* Paper/charcoal texture grain & melancholic vignette tying the painting together */
-    const drawAtmosphereOverlay = () => {
-      if (!grainPattern) grainPattern = ctx.createPattern(grainCanvas, 'repeat');
-      ctx.save();
-      ctx.globalAlpha = 0.62;
-      ctx.fillStyle = grainPattern;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-
-      const vig = ctx.createRadialGradient(
-        W * 0.54, H * 0.46, Math.min(W, H) * 0.24,
-        W * 0.5, H * 0.5, Math.max(W, H) * 0.76
-      );
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(0.68, 'rgba(12, 7, 15, 0.28)');
-      vig.addColorStop(1, 'rgba(5, 3, 8, 0.72)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, W, H);
-    };
-
-    /* ---------------- Resize & Animation Loop ---------------- */
-    const resize = () => {
-      if (!alive) return;
-      const rect = root.getBoundingClientRect();
-      W = Math.max(1, rect.width);
-      H = Math.max(1, rect.height);
-      cv.width = Math.round(W * DPR);
-      cv.height = Math.round(H * DPR);
-      cv.style.width = `${W}px`;
-      cv.style.height = `${H}px`;
-      L = computeLayout(W, H);
-      wallLayer = bakeWall();
-      tableLayer = bakeTable();
-      initParticles();
-    };
-
-    const renderFrame = (now) => {
-      if (!alive) return;
-      const t = CALM ? 0 : (now - startTime) / 1000;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
-      lastNow = now;
-      const wind = getWind(t);
-
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-
-      /* 1. Painterly plum wall */
-      ctx.drawImage(wallLayer, 0, 0, W, H);
-
-      /* 2. Window, misty Grimshaw sky, full moon, clouds & twigs */
-      const { moonPower, rodY } = drawWindowAndSky(t, wind);
-
-      /* 3. Wooden writing table */
-      ctx.drawImage(tableLayer, 0, 0, W, H);
-
-      /* 4. Diagonal moonlight shaft & cool table pool */
-      drawMoonlightShaft(moonPower, wind);
-
-      /* 5. Billowing sheer translucent white curtains */
-      drawSheerCurtains(t, wind, rodY, moonPower);
-
-      /* 6. Candle light glow, flame leaning with wind & dynamic shadow x-offset */
-      const flameTipX = L.candleX - (wind.gust * 0.42 + Math.sin(t * 5.2) * 0.08) * 24 * L.s;
-      drawDynamicShadows(wind, flameTipX);
-
-      /* 7. Aged parchment pages, dark glass inkwell & feather dip pen */
-      drawDeskItems(t, wind);
-
-      /* 8. White rose (submerged stem + swaying leaves & sculpted bloom) + glass flask */
-      drawRose(t, wind, wind.flicker);
-      drawGlassVase(t, moonPower, wind.flicker);
-
-      /* 9. Candle body, saucer, flame, smoke wisps & warm chiaroscuro wash */
-      drawCandleAndLight(t, wind, dt);
-
-      /* 10. Fallen & gracefully drifting ivory rose petals */
-      drawPetals(t, dt, wind);
-
-      /* 11. Floating dust motes in moonbeam & candle halo */
-      drawDustMotes(t, dt, wind, moonPower);
-
-      /* 12. Unified painterly paper grain & deep vignette */
-      drawAtmosphereOverlay();
-
-      if (!CALM) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-
-    const onResize = () => {
-      clearTimeout(rzTimer);
-      rzTimer = window.setTimeout(() => {
+      watcher = new ResizeObserver(() => {                         // also fires once at the start
         resize();
-        if (CALM) renderFrame(performance.now());
-      }, 150);
+        if (!scene) return;
+        render(clock);                                             // resizing wiped the canvas
+        if (!STILL && !raf) raf = requestAnimationFrame(frame);
+      });
+      watcher.observe(root);
     };
 
-    window.addEventListener('resize', onResize);
-    resize();
-    startTime = lastNow = performance.now();
-    renderFrame(startTime);
-
-    return () => {
-      alive = false;
-      clearTimeout(rzTimer);
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', onResize);
-    };
+    loadArt().then((art) => { if (!gone && !gl.isContextLost()) paint(art); }).catch((err) => {
+      if (gone) return;
+      console.error('The Rose could not be painted:', err);
+      giveUp();
+    });
+    return leave;
   };
 
   window.registerHero({
     id: 'rose',
     name: 'The Rose',
     title: 'The Rose — idea-bits',
-    info: 'Gemini Helium',
+    info: 'Claude Opus 5.6',
     mount
   });
 })();

@@ -15,12 +15,21 @@
   let infoWrap = null;
   let infoBtn = null;
   let infoPanel = null;
+  let infoTimer = 0;
   let activeIndex = -1;
   let unmountActive = null;
   let swapToken = 0;
 
+  const INFO_MS = 4000;
+  const hideInfoSoon = () => {
+    window.clearTimeout(infoTimer);
+    infoTimer = window.setTimeout(() => setInfoOpen(false), INFO_MS);
+  };
+
   const setInfoOpen = (open) => {
     if (!infoBtn || !infoPanel) return;
+    window.clearTimeout(infoTimer);
+    if (open) hideInfoSoon();
     infoBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     infoPanel.hidden = !open;
   };
@@ -94,6 +103,8 @@
         const isOpen = infoBtn.getAttribute('aria-expanded') === 'true';
         setInfoOpen(!isOpen);
       });
+      infoPanel.addEventListener('pointerenter', () => window.clearTimeout(infoTimer));
+      infoPanel.addEventListener('pointerleave', () => { if (!infoPanel.hidden) hideInfoSoon(); });
       document.addEventListener('click', (ev) => {
         if (infoWrap && !infoWrap.contains(ev.target)) setInfoOpen(false);
       });
